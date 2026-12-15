@@ -20,12 +20,48 @@ enum class GenderOption(val label: String) {
     }
 }
 
-enum class ActivityLevelOption(val label: String, val multiplier: Double) {
-    SEDENTARY("Sedentary", 1.2),
-    LIGHT("Lightly Active", 1.375),
-    MODERATE("Moderately Active", 1.55),
-    VERY_ACTIVE("Very Active", 1.725),
-    ATHLETE("Elite Athlete", 1.9);
+enum class ActivityLevelOption(
+    val label: String,
+    val multiplier: Double,
+    val description: String,
+    val weeklyWorkouts: String,
+    val dailyStepsHint: String
+) {
+    SEDENTARY(
+        label = "Sedentary",
+        multiplier = 1.2,
+        description = "Desk job or mostly sitting with little daily movement.",
+        weeklyWorkouts = "0–1 workouts / wk",
+        dailyStepsHint = "< 4,000 steps / day"
+    ),
+    LIGHT(
+        label = "Lightly Active",
+        multiplier = 1.375,
+        description = "Light walks, casual errands, or beginner gym sessions.",
+        weeklyWorkouts = "1–3 workouts / wk",
+        dailyStepsHint = "4,000–7,000 steps / day"
+    ),
+    MODERATE(
+        label = "Moderately Active",
+        multiplier = 1.55,
+        description = "Consistent gym training plus regular daily movement.",
+        weeklyWorkouts = "3–5 workouts / wk",
+        dailyStepsHint = "7,000–10,000 steps / day"
+    ),
+    VERY_ACTIVE(
+        label = "Very Active",
+        multiplier = 1.725,
+        description = "Hard daily lifting, sports, or a physically active job.",
+        weeklyWorkouts = "6–7 intense sessions / wk",
+        dailyStepsHint = "10,000–14,000 steps / day"
+    ),
+    ATHLETE(
+        label = "Elite Athlete",
+        multiplier = 1.9,
+        description = "Two-a-day training blocks or heavy physical labor every day.",
+        weeklyWorkouts = "2× daily training",
+        dailyStepsHint = "14,000+ steps / day"
+    );
 
     companion object {
         fun fromRaw(raw: String): ActivityLevelOption =
@@ -295,30 +331,46 @@ data class ExerciseCatalogItem(
     val defaultReps: Int,
     val defaultWeightKg: Double,
     val defaultRestSeconds: Int,
-    val cue: String
+    val cue: String,
+    val muscleCategory: String = "Chest",
+    val equipment: String = "Barbell"
 )
 
+val EXERCISE_MUSCLE_FILTERS = listOf("All", "Chest", "Back", "Legs", "Shoulders", "Arms", "Core")
+val EXERCISE_EQUIPMENT_FILTERS = listOf("All", "Barbell", "Dumbbell", "Cable", "Machine", "Bodyweight")
+
 val EXERCISE_CATALOG = listOf(
-    ExerciseCatalogItem("Barbell Bench Press", "Chest • Push", 4, 8, 80.0, 120, "Retract scapulae, lower to mid-chest, drive bar explosively."),
-    ExerciseCatalogItem("Incline Dumbbell Press", "Upper Chest • Push", 4, 10, 30.0, 90, "30-degree bench angle, deep stretch at bottom."),
-    ExerciseCatalogItem("Overhead Barbell Press", "Shoulders • Push", 4, 6, 50.0, 120, "Brace core and glutes, press bar vertically overhead."),
-    ExerciseCatalogItem("Weighted Dips", "Chest & Triceps", 3, 10, 15.0, 90, "Slight forward lean, break parallel with elbows."),
-    ExerciseCatalogItem("Cable Chest Fly", "Chest Isolation", 3, 12, 20.0, 90, "Soft elbows, squeeze pecs together at centerline."),
-    ExerciseCatalogItem("Tricep Rope Pushdown", "Triceps", 3, 12, 25.0, 90, "Pin elbows to ribs, lock out and flare rope at bottom."),
-    ExerciseCatalogItem("Barbell Back Squat", "Quads & Glutes • Legs", 4, 6, 100.0, 120, "Brace diaphragm, knees track over toes, hit full depth."),
-    ExerciseCatalogItem("Romanian Deadlift", "Hamstrings & Glutes", 4, 8, 90.0, 120, "Hinge hips back keeping shins vertical and bar close."),
-    ExerciseCatalogItem("Conventional Deadlift", "Posterior Chain • Pull", 3, 5, 130.0, 150, "Pull slack out of bar, push floor away with legs."),
-    ExerciseCatalogItem("Leg Press", "Quads • Legs", 4, 10, 180.0, 120, "Control descent without lower back rounding off pad."),
-    ExerciseCatalogItem("Bulgarian Split Squat", "Quads & Glutes", 3, 10, 22.5, 90, "Tall torso, drive through full front foot."),
-    ExerciseCatalogItem("Seated Leg Curl", "Hamstrings", 3, 12, 45.0, 90, "Full knee extension start, hard squeeze at bottom."),
-    ExerciseCatalogItem("Barbell Bent-Over Row", "Upper Back • Pull", 4, 8, 75.0, 120, "45-degree torso hinge, pull bar to lower sternum."),
-    ExerciseCatalogItem("Weighted Pull-Ups", "Lats • Pull", 4, 8, 10.0, 120, "Full dead hang stretch, drive elbows down to ribs."),
-    ExerciseCatalogItem("Lat Pulldown", "Lats • Pull", 4, 10, 65.0, 90, "Chest proud, pull bar to upper collarbone."),
-    ExerciseCatalogItem("Seated Cable Row", "Mid Back • Pull", 3, 12, 60.0, 90, "Pause 1 second at full scapular retraction."),
-    ExerciseCatalogItem("Face Pulls", "Rear Delts", 3, 15, 20.0, 90, "Pull rope toward forehead with external rotation."),
-    ExerciseCatalogItem("Dumbbell Lateral Raise", "Side Delts", 4, 15, 12.0, 90, "Lead with elbows in scapular plane, control descent."),
-    ExerciseCatalogItem("Barbell Bicep Curl", "Biceps", 3, 10, 35.0, 90, "Keep elbows locked at sides, zero torso swing."),
-    ExerciseCatalogItem("Hammer Dumbbell Curl", "Brachialis & Forearms", 3, 12, 16.0, 90, "Neutral grip, controlled 2-second negative.")
+    ExerciseCatalogItem("Barbell Bench Press", "Chest • Push", 4, 8, 80.0, 120, "Retract scapulae, lower to mid-chest, drive bar explosively.", "Chest", "Barbell"),
+    ExerciseCatalogItem("Incline Dumbbell Press", "Upper Chest • Push", 4, 10, 30.0, 90, "30-degree bench angle, deep stretch at bottom.", "Chest", "Dumbbell"),
+    ExerciseCatalogItem("Incline Barbell Press", "Upper Chest • Push", 4, 8, 70.0, 120, "Touch upper sternum, keep elbows stacked under wrists.", "Chest", "Barbell"),
+    ExerciseCatalogItem("Cable Chest Fly", "Chest Isolation", 3, 12, 20.0, 90, "Soft elbows, squeeze pecs together at centerline.", "Chest", "Cable"),
+    ExerciseCatalogItem("Machine Chest Press", "Chest • Push", 3, 10, 75.0, 90, "Seat aligned with mid-chest, slow controlled eccentric.", "Chest", "Machine"),
+    ExerciseCatalogItem("Weighted Dips", "Chest & Triceps", 3, 10, 15.0, 90, "Slight forward lean, break parallel with elbows.", "Chest", "Bodyweight"),
+    ExerciseCatalogItem("Overhead Barbell Press", "Shoulders • Push", 4, 6, 50.0, 120, "Brace core and glutes, press bar vertically overhead.", "Shoulders", "Barbell"),
+    ExerciseCatalogItem("Seated Dumbbell Shoulder Press", "Shoulders • Push", 4, 10, 24.0, 90, "Slight scapular plane angle, full lockout overhead.", "Shoulders", "Dumbbell"),
+    ExerciseCatalogItem("Dumbbell Lateral Raise", "Side Delts", 4, 15, 12.0, 90, "Lead with elbows in scapular plane, control descent.", "Shoulders", "Dumbbell"),
+    ExerciseCatalogItem("Cable Lateral Raise", "Side Delts", 3, 15, 10.0, 75, "Constant tension across bottom range, avoid shrugging.", "Shoulders", "Cable"),
+    ExerciseCatalogItem("Face Pulls", "Rear Delts", 3, 15, 20.0, 90, "Pull rope toward forehead with external rotation.", "Shoulders", "Cable"),
+    ExerciseCatalogItem("Barbell Bent-Over Row", "Upper Back • Pull", 4, 8, 75.0, 120, "45-degree torso hinge, pull bar to lower sternum.", "Back", "Barbell"),
+    ExerciseCatalogItem("Weighted Pull-Ups", "Lats • Pull", 4, 8, 10.0, 120, "Full dead hang stretch, drive elbows down to ribs.", "Back", "Bodyweight"),
+    ExerciseCatalogItem("Lat Pulldown", "Lats • Pull", 4, 10, 65.0, 90, "Chest proud, pull bar to upper collarbone.", "Back", "Cable"),
+    ExerciseCatalogItem("Seated Cable Row", "Mid Back • Pull", 3, 12, 60.0, 90, "Pause 1 second at full scapular retraction.", "Back", "Cable"),
+    ExerciseCatalogItem("Single-Arm Dumbbell Row", "Lats & Mid Back", 3, 10, 34.0, 90, "Pull dumbbell toward hip pocket with braced torso.", "Back", "Dumbbell"),
+    ExerciseCatalogItem("Chest-Supported Machine Row", "Upper Back • Pull", 3, 12, 55.0, 90, "Zero momentum, squeeze shoulder blades together.", "Back", "Machine"),
+    ExerciseCatalogItem("Barbell Back Squat", "Quads & Glutes • Legs", 4, 6, 100.0, 120, "Brace diaphragm, knees track over toes, hit full depth.", "Legs", "Barbell"),
+    ExerciseCatalogItem("Conventional Deadlift", "Posterior Chain • Pull", 3, 5, 130.0, 150, "Pull slack out of bar, push floor away with legs.", "Legs", "Barbell"),
+    ExerciseCatalogItem("Romanian Deadlift", "Hamstrings & Glutes", 4, 8, 90.0, 120, "Hinge hips back keeping shins vertical and bar close.", "Legs", "Barbell"),
+    ExerciseCatalogItem("Leg Press", "Quads • Legs", 4, 10, 180.0, 120, "Control descent without lower back rounding off pad.", "Legs", "Machine"),
+    ExerciseCatalogItem("Hack Squat", "Quads • Legs", 3, 10, 110.0, 120, "Full knee flexion, drive smoothly through mid-foot.", "Legs", "Machine"),
+    ExerciseCatalogItem("Bulgarian Split Squat", "Quads & Glutes", 3, 10, 22.5, 90, "Tall torso, drive through full front foot.", "Legs", "Dumbbell"),
+    ExerciseCatalogItem("Seated Leg Curl", "Hamstrings", 3, 12, 45.0, 90, "Full knee extension start, hard squeeze at bottom.", "Legs", "Machine"),
+    ExerciseCatalogItem("Standing Calf Raise", "Calves", 4, 15, 60.0, 60, "2-second pause at bottom stretch, explosive top hold.", "Legs", "Machine"),
+    ExerciseCatalogItem("Barbell Bicep Curl", "Biceps", 3, 10, 35.0, 90, "Keep elbows locked at sides, zero torso swing.", "Arms", "Barbell"),
+    ExerciseCatalogItem("Hammer Dumbbell Curl", "Brachialis & Forearms", 3, 12, 16.0, 90, "Neutral grip, controlled 2-second negative.", "Arms", "Dumbbell"),
+    ExerciseCatalogItem("Tricep Rope Pushdown", "Triceps", 3, 12, 25.0, 90, "Pin elbows to ribs, lock out and flare rope at bottom.", "Arms", "Cable"),
+    ExerciseCatalogItem("Overhead Cable Tricep Extension", "Triceps Long Head", 3, 12, 22.5, 90, "Deep stretch behind head, lock elbows smoothly.", "Arms", "Cable"),
+    ExerciseCatalogItem("Hanging Leg Raise", "Core & Abs", 3, 12, 0.0, 60, "Posterior pelvic tilt at top, avoid swinging.", "Core", "Bodyweight"),
+    ExerciseCatalogItem("Cable Crunch", "Abs", 3, 15, 35.0, 60, "Round ribcage toward pelvis with hips stationary.", "Core", "Cable")
 )
 
 data class LoggedDrinkItem(
@@ -711,6 +763,7 @@ data class WorkoutLog(
     val trophiesAwarded: Int = 0,
     val monthKey: String = currentMonthKey(),
     val completed: Boolean = true,
+    val setType: String = SetTypeTag.NORMAL.name,
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
@@ -954,3 +1007,450 @@ object IronEmailTemplates {
         )
     }
 }
+
+// --- SCREEN 12B: SET TYPE TAGS (W/N/D/F) & PLATE CALCULATOR ---
+
+enum class SetTypeTag(val code: String, val fullName: String) {
+    WARMUP("W", "Warm-up"),
+    NORMAL("N", "Normal"),
+    DROP("D", "Drop Set"),
+    SUPERSET("SS", "Superset"),
+    FAILURE("F", "Failure");
+
+    fun next(): SetTypeTag = when (this) {
+        NORMAL -> WARMUP
+        WARMUP -> DROP
+        DROP -> SUPERSET
+        SUPERSET -> FAILURE
+        FAILURE -> NORMAL
+    }
+
+    companion object {
+        fun fromRaw(raw: String): SetTypeTag =
+            entries.firstOrNull { it.name == raw || it.code.equals(raw, ignoreCase = true) } ?: NORMAL
+    }
+}
+
+data class PlateCount(
+    val plateWeight: Double,
+    val countPerSide: Int
+)
+
+data class PlateBreakdown(
+    val barWeight: Double,
+    val unitLabel: String,
+    val platesPerSide: List<PlateCount>,
+    val achievedTotal: Double,
+    val remainder: Double
+)
+
+fun calculatePlatesPerSide(totalWeightKg: Double, unitSystem: String): PlateBreakdown {
+    val isImperial = unitSystem == UNIT_US_IMPERIAL
+    val bar = if (isImperial) 45.0 else 20.0
+    val unit = if (isImperial) "lb" else "kg"
+    val totalDisplay = if (isImperial) kgToDisplayWeight(totalWeightKg, UNIT_US_IMPERIAL) else totalWeightKg
+    val standardPlates = if (isImperial) {
+        listOf(45.0, 35.0, 25.0, 10.0, 5.0, 2.5)
+    } else {
+        listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25)
+    }
+
+    if (totalDisplay <= bar) {
+        return PlateBreakdown(
+            barWeight = bar,
+            unitLabel = unit,
+            platesPerSide = emptyList(),
+            achievedTotal = bar,
+            remainder = 0.0
+        )
+    }
+
+    var remainingPerSide = (totalDisplay - bar) / 2.0
+    val result = mutableListOf<PlateCount>()
+    var addedPerSide = 0.0
+
+    for (plate in standardPlates) {
+        val count = (remainingPerSide / plate).toInt()
+        if (count > 0) {
+            result.add(PlateCount(plate, count))
+            addedPerSide += count * plate
+            remainingPerSide -= count * plate
+        }
+    }
+
+    val achieved = bar + (addedPerSide * 2.0)
+    val rem = ((totalDisplay - achieved) * 10.0).roundToInt() / 10.0
+    return PlateBreakdown(
+        barWeight = bar,
+        unitLabel = unit,
+        platesPerSide = result,
+        achievedTotal = (achieved * 10.0).roundToInt() / 10.0,
+        remainder = rem.coerceAtLeast(0.0)
+    )
+}
+
+// --- TROPHIES (6) VS 25 BADGES SEPARATION ---
+
+enum class IronTrophyKind {
+    BRONZE,
+    SILVER,
+    GOLD,
+    IRON_PR_ANVIL,
+    THREE_STAR,
+    FIVE_STAR_MASTER
+}
+
+data class IronTrophyItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val requirement: String,
+    val kind: IronTrophyKind,
+    val unlocked: Boolean,
+    val countLabel: String
+)
+
+fun computeIronTrophies(profile: UserProfile, logs: List<WorkoutLog>): List<IronTrophyItem> {
+    val prCount = logs.count { it.completed && it.prType != PrType.NONE.name }.coerceAtLeast(profile.lifetimeTrophies)
+    val weightPrCount = logs.count { it.completed && it.prType == PrType.WEIGHT_PR.name }
+    val totalSessions = logs.filter { it.completed }.map { (it.createdAt?.seconds ?: 0L) / 86400L }.distinct().size
+        .coerceAtLeast(profile.streakDays)
+
+    return listOf(
+        IronTrophyItem(
+            id = "trophy_bronze",
+            title = "Bronze Trophy",
+            subtitle = "First strength milestone",
+            requirement = "Earn 1+ PR Trophy",
+            kind = IronTrophyKind.BRONZE,
+            unlocked = prCount >= 1 || totalSessions >= 1,
+            countLabel = if (prCount >= 1) "Unlocked" else "$totalSessions/1"
+        ),
+        IronTrophyItem(
+            id = "trophy_silver",
+            title = "Silver Trophy",
+            subtitle = "Consistent lifter",
+            requirement = "Earn 5+ PR Trophies",
+            kind = IronTrophyKind.SILVER,
+            unlocked = prCount >= 5,
+            countLabel = "$prCount/5"
+        ),
+        IronTrophyItem(
+            id = "trophy_gold",
+            title = "Gold Trophy",
+            subtitle = "Arena podium contender",
+            requirement = "Earn 12+ PR Trophies",
+            kind = IronTrophyKind.GOLD,
+            unlocked = prCount >= 12,
+            countLabel = "$prCount/12"
+        ),
+        IronTrophyItem(
+            id = "trophy_iron_anvil",
+            title = "Iron PR Trophy",
+            subtitle = "Forged heavy Weight PR",
+            requirement = "Break 3+ Weight PRs",
+            kind = IronTrophyKind.IRON_PR_ANVIL,
+            unlocked = weightPrCount >= 3 || profile.totalLiftUpgradeKg >= 15.0,
+            countLabel = "${weightPrCount.coerceAtLeast(if (profile.totalLiftUpgradeKg >= 15.0) 3 else 0)}/3"
+        ),
+        IronTrophyItem(
+            id = "trophy_3_star",
+            title = "3-Star Trophy",
+            subtitle = "Monthly progression elite",
+            requirement = "14+ day streak & 20+ PRs",
+            kind = IronTrophyKind.THREE_STAR,
+            unlocked = profile.streakDays >= 14 && prCount >= 20,
+            countLabel = "${profile.streakDays}d • $prCount PR"
+        ),
+        IronTrophyItem(
+            id = "trophy_5_star",
+            title = "5-Star Master",
+            subtitle = "Grandmaster of IRON",
+            requirement = "30+ day streak & 50+ PRs",
+            kind = IronTrophyKind.FIVE_STAR_MASTER,
+            unlocked = profile.streakDays >= 30 && prCount >= 50,
+            countLabel = "${profile.streakDays}d • $prCount PR"
+        )
+    )
+}
+
+enum class BadgeShapeKind {
+    SHIELD,
+    STAR,
+    MEDAL
+}
+
+data class IronMilestoneBadge(
+    val id: String,
+    val title: String,
+    val category: String,
+    val requirement: String,
+    val shape: BadgeShapeKind,
+    val tierColorHex: Long,
+    val unlocked: Boolean,
+    val shortChipLabel: String
+)
+
+/**
+ * Computes all 25 flat-vector milestone badges (shields, stars, and medals) distinct from the 6 Trophies.
+ */
+fun computeTwentyFiveBadges(
+    profile: UserProfile,
+    logs: List<WorkoutLog>,
+    meals: List<MealItem> = emptyList()
+): List<IronMilestoneBadge> {
+    val completed = logs.filter { it.completed && it.weightKg > 0.0 }
+    val maxSingleLoad = completed.maxOfOrNull { it.weightKg } ?: 0.0
+    val best1Rm = completed.maxOfOrNull { estimateOneRepMaxKg(it.weightKg, it.reps) } ?: 0.0
+    val totalSets = completed.size
+    val totalVolumeKg = completed.sumOf { it.weightKg * it.reps }.roundToInt()
+    val maxSessionVolume = completed
+        .groupBy { (it.createdAt?.seconds ?: 0L) / 86400L }
+        .values
+        .maxOfOrNull { dayLogs -> dayLogs.sumOf { it.weightKg * it.reps }.roundToInt() } ?: 0
+    val uniqueDays = completed.map { (it.createdAt?.seconds ?: 0L) / 86400L }.distinct().size.coerceAtLeast(profile.streakDays)
+    val distinctExercises = completed.map { normalizeExerciseKey(it.exerciseName) }.distinct().size
+    val eatenMealsCount = meals.count { it.eaten }
+    val hydrationLiters = profile.waterLiters + effectiveFoodWaterLiters(meals)
+    val blue = 0xFF1E3A8A
+    val teal = 0xFF0F766E
+    val emerald = 0xFF15803D
+    val gold = 0xFFD4AF37
+    val crimson = 0xFFB91C1C
+    val indigo = 0xFF4338CA
+
+    return listOf(
+        // Strength Shields (1–6)
+        IronMilestoneBadge("badge_first_iron", "First Iron", "Strength", "Log your first set", BadgeShapeKind.SHIELD, blue, totalSets >= 1, "First Iron"),
+        IronMilestoneBadge("club_60kg", "60 KG Plate", "Strength", "Lift 60 kg or higher", BadgeShapeKind.SHIELD, blue, maxSingleLoad >= 60.0, "60 KG"),
+        IronMilestoneBadge("club_100kg", "100 KG Club", "Strength", "Hit 100 kg load or 1RM", BadgeShapeKind.SHIELD, gold, maxSingleLoad >= 100.0 || best1Rm >= 100.0, "100 KG Club"),
+        IronMilestoneBadge("club_140kg", "140 KG Titan", "Strength", "Hit 140 kg load or 1RM", BadgeShapeKind.SHIELD, crimson, maxSingleLoad >= 140.0 || best1Rm >= 140.0, "140 KG"),
+        IronMilestoneBadge("club_180kg", "180 KG Apex", "Strength", "Hit 180 kg load or 1RM", BadgeShapeKind.SHIELD, indigo, maxSingleLoad >= 180.0 || best1Rm >= 180.0, "180 KG"),
+        IronMilestoneBadge("all_time_1rm", "All-Time 1RM", "Strength", "Record a verified 1RM", BadgeShapeKind.MEDAL, gold, best1Rm > 0.0, if (best1Rm > 0) "${best1Rm.roundToInt()}kg 1RM" else "1RM Medal"),
+
+        // Consistency & Streak Stars (7–12)
+        IronMilestoneBadge("streak_3d", "3-Day Spark", "Streak", "3 active training days", BadgeShapeKind.STAR, emerald, profile.streakDays >= 3, "3d Streak"),
+        IronMilestoneBadge("streak_7d", "7-Day Rhythm", "Streak", "Full week streak", BadgeShapeKind.STAR, emerald, profile.streakDays >= 7, "7d Streak"),
+        IronMilestoneBadge("session_streak", "10-Session Streak", "Streak", "10+ completed sessions", BadgeShapeKind.STAR, gold, uniqueDays >= 10, "${uniqueDays}d Streak"),
+        IronMilestoneBadge("streak_21d", "21-Day Habit", "Streak", "21-day iron streak", BadgeShapeKind.STAR, blue, profile.streakDays >= 21, "21d Habit"),
+        IronMilestoneBadge("streak_30d", "30-Day Unbroken", "Streak", "30-day unbroken streak", BadgeShapeKind.STAR, indigo, profile.streakDays >= 30, "30d Streak"),
+        IronMilestoneBadge("streak_shield", "Smart Recovery", "Streak", "Configure rest days", BadgeShapeKind.SHIELD, teal, profile.restDaysOfWeek.isNotEmpty(), "Rest Shield"),
+
+        // Volume & Tonnage Medals (13–18)
+        IronMilestoneBadge("sets_10", "10 Working Sets", "Volume", "Complete 10 sets", BadgeShapeKind.MEDAL, blue, totalSets >= 10, "10 Sets"),
+        IronMilestoneBadge("sets_50", "50 Working Sets", "Volume", "Complete 50 sets", BadgeShapeKind.MEDAL, indigo, totalSets >= 50, "50 Sets"),
+        IronMilestoneBadge("sets_200", "200 Set Grinder", "Volume", "Complete 200 sets", BadgeShapeKind.MEDAL, crimson, totalSets >= 200, "200 Sets"),
+        IronMilestoneBadge("volume_king", "Volume King", "Volume", "1,500+ kg in one session", BadgeShapeKind.MEDAL, gold, maxSessionVolume >= 1500, "Volume King"),
+        IronMilestoneBadge("tonnage_10k", "10-Ton Lifter", "Volume", "Move 10,000+ kg total", BadgeShapeKind.SHIELD, blue, totalVolumeKg >= 10_000, "10 Ton"),
+        IronMilestoneBadge("tonnage_50k", "50-Ton Forge", "Volume", "Move 50,000+ kg total", BadgeShapeKind.SHIELD, crimson, totalVolumeKg >= 50_000, "50 Ton"),
+
+        // Progression, Variety & Nutrition (19–25)
+        IronMilestoneBadge("pr_hunter", "PR Hunter", "Progression", "Break your first PR", BadgeShapeKind.STAR, gold, profile.lifetimeTrophies >= 1, "${profile.lifetimeTrophies} PRs"),
+        IronMilestoneBadge("lift_upgrader", "Most Improved", "Progression", "Upgrade a lift by +5 kg", BadgeShapeKind.STAR, blue, profile.totalLiftUpgradeKg >= 5.0, "+${profile.totalLiftUpgradeKg.roundToInt()}kg Gain"),
+        IronMilestoneBadge("versatile_5", "5-Lift Specialist", "Variety", "Train 5+ distinct lifts", BadgeShapeKind.MEDAL, teal, distinctExercises >= 5, "5 Lifts"),
+        IronMilestoneBadge("versatile_12", "Full Arsenal", "Variety", "Train 12+ distinct lifts", BadgeShapeKind.MEDAL, indigo, distinctExercises >= 12, "12 Lifts"),
+        IronMilestoneBadge("hydro_hero", "Hydration Locked", "Fuel", "Reach 2.5L daily water", BadgeShapeKind.SHIELD, teal, hydrationLiters >= 2.5, "2.5L H2O"),
+        IronMilestoneBadge("fuel_tracker", "Macro Disciplined", "Fuel", "Check off 3+ meals", BadgeShapeKind.MEDAL, emerald, eatenMealsCount >= 3, "Fuel Lock"),
+        IronMilestoneBadge("supp_stack", "Daily Stack", "Fuel", "Log 2+ supplements", BadgeShapeKind.SHIELD, emerald, profile.supplementsChecked.size >= 2, "Supp Stack")
+    )
+}
+
+// --- SCREEN 13B: POST-WORKOUT SUMMARY DATA ---
+
+data class ExerciseSessionBreakdown(
+    val exerciseName: String,
+    val setsCompleted: Int,
+    val peakWeightKg: Double,
+    val totalVolumeKg: Double,
+    val hasPr: Boolean
+)
+
+data class PostWorkoutSummaryData(
+    val sessionTitle: String,
+    val durationSeconds: Int,
+    val totalSets: Int,
+    val totalVolumeKg: Double,
+    val prsBroken: List<WorkoutLog>,
+    val sessionLogs: List<WorkoutLog>,
+    val exerciseBreakdowns: List<ExerciseSessionBreakdown>,
+    val completedAtLabel: String
+)
+
+// --- SCREENS 21, 21B & 22: CALENDAR HISTORY, AI AUTO PR DAY & SAVED WEEK ARCHIVE ---
+
+data class PrWarmupStep(
+    val label: String,
+    val percentLabel: String,
+    val weightKg: Double,
+    val reps: Int,
+    val restSeconds: Int
+)
+
+data class PrAttemptStep(
+    val attemptNumber: Int,
+    val tierLabel: String,
+    val targetWeightKg: Double,
+    val confidenceNote: String
+)
+
+data class AiPrDayPlan(
+    val scheduledDateLabel: String,
+    val headline: String,
+    val primaryLift: String,
+    val currentEstimated1RmKg: Double,
+    val targetNewPrKg: Double,
+    val readinessRationale: String,
+    val warmups: List<PrWarmupStep>,
+    val attempts: List<PrAttemptStep>
+)
+
+data class SavedWeekArchiveItem(
+    val weekId: String,
+    val startDateLabel: String,
+    val endDateLabel: String,
+    val planTitle: String,
+    val sessionsCount: Int,
+    val totalSets: Int,
+    val totalVolumeKg: Double,
+    val prCount: Int,
+    val logs: List<WorkoutLog>
+)
+
+/**
+ * Strictly the Big-3 Powerlifts allowed for PR Day testing (Bench Press, Squat, Deadlift only).
+ */
+val BIG_THREE_PR_LIFTS: List<String> = listOf(
+    "Barbell Bench Press",
+    "Barbell Back Squat",
+    "Barbell Deadlift"
+)
+
+data class ScheduledPrDayMarker(
+    val id: String,
+    val liftName: String,
+    val dateKey: String,
+    val dateLabel: String,
+    val targetWeightKg: Double,
+    val cadenceLabel: String
+)
+
+/**
+ * Deterministic, science-based Big-3 PR Day calculator (NO AI required).
+ * Computes recommended test date from last logged heavy lift + user-chosen cadence,
+ * avoids scheduled rest days, and generates exact warm-up pyramid + 3 attempt targets.
+ */
+fun buildBigThreePrDayPlan(
+    requestedLift: String,
+    logs: List<WorkoutLog>,
+    profile: UserProfile,
+    cadenceWeeks: Int = 6,
+    customDaysFromNow: Int? = null
+): AiPrDayPlan {
+    val lift = BIG_THREE_PR_LIFTS.firstOrNull { it.equals(requestedLift, ignoreCase = true) }
+        ?: when {
+            requestedLift.contains("squat", ignoreCase = true) -> "Barbell Back Squat"
+            requestedLift.contains("deadlift", ignoreCase = true) -> "Barbell Deadlift"
+            else -> "Barbell Bench Press"
+        }
+
+    val keywords = when (lift) {
+        "Barbell Back Squat" -> listOf("squat")
+        "Barbell Deadlift" -> listOf("deadlift")
+        else -> listOf("bench")
+    }
+
+    val matching = logs.filter { log ->
+        log.completed && log.weightKg > 0.0 && keywords.any { kw -> log.exerciseName.contains(kw, ignoreCase = true) }
+    }
+
+    val defaultBase1Rm = when (lift) {
+        "Barbell Back Squat" -> (profile.weightKg * 1.35).coerceIn(60.0, 220.0)
+        "Barbell Deadlift" -> (profile.weightKg * 1.65).coerceIn(70.0, 260.0)
+        else -> (profile.weightKg * 1.05).coerceIn(45.0, 180.0)
+    }
+
+    val est1Rm = matching.maxOfOrNull { estimateOneRepMaxKg(it.weightKg, it.reps) } ?: defaultBase1Rm
+    fun roundToPlate(kg: Double): Double = (kg / 2.5).roundToInt() * 2.5
+
+    val safe1Rm = roundToPlate(est1Rm.coerceAtLeast(20.0))
+    val targetPr = roundToPlate((safe1Rm * 1.025).coerceAtLeast(safe1Rm + 2.5))
+
+    // Calculate recommended days until PR test based on last Big-3 session & chosen cadence
+    val nowMs = System.currentTimeMillis()
+    val lastSessionMs = matching.maxOfOrNull { (it.createdAt?.seconds ?: 0L) * 1000L } ?: 0L
+    val daysSinceLast = if (lastSessionMs > 0L) ((nowMs - lastSessionMs) / 86_400_000L).toInt().coerceAtLeast(0) else 0
+    val cadenceDays = (cadenceWeeks.coerceIn(1, 12)) * 7
+
+    val rawDaysAhead = customDaysFromNow?.coerceIn(1, 90)
+        ?: when {
+            matching.size < 3 -> 7 // Ready after a 1-week lead-in
+            daysSinceLast >= cadenceDays -> 2 // Cycle complete -> peak in 2 days
+            else -> (cadenceDays - daysSinceLast).coerceIn(2, cadenceDays)
+        }
+
+    // Shift off any scheduled rest day so PR Day lands on an active training day
+    val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, rawDaysAhead) }
+    repeat(7) {
+        val calDow = cal.get(Calendar.DAY_OF_WEEK)
+        val isoDay = if (calDow == Calendar.SUNDAY) 7 else calDow - 1
+        if (isoDay in profile.restDaysOfWeek) {
+            cal.add(Calendar.DAY_OF_YEAR, 1)
+        }
+    }
+    val dateFmt = SimpleDateFormat("EEE, MMM d", Locale.US)
+    val dateLabel = dateFmt.format(cal.time)
+
+    val sleepHours = profile.sleepMinutes / 60.0
+    val readinessNote = buildString {
+        if (customDaysFromNow != null) {
+            append("Custom PR test scheduled in $rawDaysAhead days. ")
+        } else {
+            append("Every $cadenceWeeks-week strength block selected (${matching.size} logged $lift sets analyzed). ")
+        }
+        if (sleepHours >= 7.0) {
+            append("Sleep recovery (${String.format(Locale.US, "%.1f", sleepHours)}h) supports CNS peaking. Taper heavy volume 48h prior.")
+        } else {
+            append("Aim for 7.5h+ sleep and extra carbs 24h before test day to maximize neural drive.")
+        }
+    }
+
+    val warmups = listOf(
+        PrWarmupStep("Bar & Groove", "45%", roundToPlate(safe1Rm * 0.45).coerceAtLeast(20.0), 5, 90),
+        PrWarmupStep("Speed Prep", "65%", roundToPlate(safe1Rm * 0.65).coerceAtLeast(20.0), 3, 120),
+        PrWarmupStep("Neural Primer", "80%", roundToPlate(safe1Rm * 0.80).coerceAtLeast(20.0), 2, 150),
+        PrWarmupStep("Heavy Single", "90%", roundToPlate(safe1Rm * 0.90).coerceAtLeast(20.0), 1, 180)
+    )
+
+    val attempts = listOf(
+        PrAttemptStep(
+            attemptNumber = 1,
+            tierLabel = "Opener (97%)",
+            targetWeightKg = roundToPlate(safe1Rm * 0.97).coerceAtLeast(20.0),
+            confidenceNote = "Confident groove opener — lock technique & bar speed."
+        ),
+        PrAttemptStep(
+            attemptNumber = 2,
+            tierLabel = "Target PR (+2.5%)",
+            targetWeightKg = targetPr,
+            confidenceNote = "Primary new 1RM PR milestone after 3–4 min full CNS rest."
+        ),
+        PrAttemptStep(
+            attemptNumber = 3,
+            tierLabel = "Stretch PR (+5%)",
+            targetWeightKg = roundToPlate((safe1Rm * 1.05).coerceAtLeast(targetPr + 2.5)),
+            confidenceNote = "Only attempt if Attempt 2 moved cleanly with zero breakdown."
+        )
+    )
+
+    return AiPrDayPlan(
+        scheduledDateLabel = dateLabel,
+        headline = "$lift Peak 1RM Test",
+        primaryLift = lift,
+        currentEstimated1RmKg = safe1Rm,
+        targetNewPrKg = targetPr,
+        readinessRationale = readinessNote,
+        warmups = warmups,
+        attempts = attempts
+    )
+}
+

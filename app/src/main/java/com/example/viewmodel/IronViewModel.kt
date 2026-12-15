@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ActivityLevelOption
+import com.example.data.AiPrDayPlan
 import com.example.data.ArenaComment
 import com.example.data.ArenaPost
 import com.example.data.AthleteProfile
@@ -13,6 +14,7 @@ import com.example.data.ChatChannel
 import com.example.data.ChatMessage
 import com.example.data.ExerciseFormGuide
 import com.example.data.ExercisePrescription
+import com.example.data.ExerciseSessionBreakdown
 import com.example.data.FollowingRelation
 import com.example.data.GenderOption
 import com.example.data.GoalPhase
@@ -20,11 +22,13 @@ import com.example.data.IronAiService
 import com.example.data.IronDeviceBridge
 import com.example.data.IronRepository
 import com.example.data.MealItem
+import com.example.data.PostWorkoutSummaryData
 import com.example.data.PrMilestoneCelebration
 import com.example.data.PrType
 import com.example.data.PrivateBodyVaultStore
 import com.example.data.PrivateVaultPhoto
 import com.example.data.ProgressEntry
+import com.example.data.SetTypeTag
 import com.example.data.TrophyArchive
 import com.example.data.UserProfile
 import com.example.data.STREAK_FREEZE_DURATION_MS
@@ -32,10 +36,13 @@ import com.example.data.UNIT_EU_METRIC
 import com.example.data.UNIT_US_IMPERIAL
 import com.example.data.WorkoutLog
 import com.example.data.WorkoutPlan
+import com.example.data.buildBigThreePrDayPlan
 import com.example.data.normalizeExerciseKey
 import com.example.data.calculateDailyTargets
 import com.example.data.currentMonthKey
 import com.example.data.evaluateSetPr
+import com.example.data.isHolidayActive
+import com.example.data.isTodayScheduledRestDay
 import com.example.data.sanitizeAthleteHandle
 import com.example.data.weekdayShortLabel
 import com.google.firebase.Firebase
@@ -91,9 +98,18 @@ sealed interface BodyScanUiState {
     data class Error(val message: String) : BodyScanUiState
 }
 
+sealed interface PrDayUiState {
+    data object Idle : PrDayUiState
+    data object Loading : PrDayUiState
+    data class Ready(val plan: AiPrDayPlan) : PrDayUiState
+    data class Error(val message: String) : PrDayUiState
+}
+
 data class ActiveWorkoutSessionState(
     val active: Boolean = false,
+    val paused: Boolean = false,
     val planTitle: String = "",
+    val startedAtEpochSec: Long = 0L,
     val elapsedSeconds: Int = 0,
     val finishedExercises: Set<String> = emptySet()
 )
@@ -225,6 +241,12 @@ class IronViewModel(
     private val _bodyScanState = MutableStateFlow<BodyScanUiState>(BodyScanUiState.Idle)
     val bodyScanState: StateFlow<BodyScanUiState> = _bodyScanState.asStateFlow()
 
+    private val _postWorkoutSummary = MutableStateFlow<PostWorkoutSummaryData?>(null)
+    val postWorkoutSummary: StateFlow<PostWorkoutSummaryData?> = _postWorkoutSummary.asStateFlow()
+
+    private val _prDayState = MutableStateFlow<PrDayUiState>(PrDayUiState.Idle)
+    val prDayState: StateFlow<PrDayUiState> = _prDayState.asStateFlow()
+
     val currentUserProfile: UserProfile
         get() = (profileState.value as? DataUiState.Success)?.data ?: defaultSeedProfile()
 
@@ -292,6 +314,7 @@ class IronViewModel(
     fun completeOnboarding(
         displayName: String,
         phone: String,
+        email: String = "",
         dobDay: Int,
         dobMonth: Int,
         dobYear: Int,
@@ -316,12 +339,16 @@ class IronViewModel(
             )
             val fbUser = Firebase.auth.currentUser
             val cleanName = displayName.trim().ifBlank { fbUser?.displayName ?: "Athlete" }
+            val resolvedEmail = email.trim().ifBlank { fbUser?.email.orEmpty() }
+            if (resolvedEmail.isNotBlank()) {
+                vaultStore.registerEmailInDirectory(resolvedEmail)
+            }
             val chosenUnit = if (weightUnit == "LBS" || heightUnit == "FT") UNIT_US_IMPERIAL else UNIT_EU_METRIC
             val profile = UserProfile(
                 userId = currentUserId,
                 displayName = cleanName,
                 handle = sanitizeAthleteHandle("", cleanName),
-                email = fbUser?.email.orEmpty(),
+                email = resolvedEmail,
                 phone = phone.trim(),
                 dobDay = dobDay,
                 dobMonth = dobMonth,
@@ -347,6 +374,7 @@ class IronViewModel(
             )
             val result = repository.saveUserProfile(profile, isNewProfile = true)
             if (result.isSuccess) {
+                vaultStore.markLocalOnboardingFinished()
                 val todayLabel = SimpleDateFormat("MMM d", Locale.US).format(Date())
                 repository.addProgressEntry(
                     dateLabel = todayLabel,
@@ -357,6 +385,78 @@ class IronViewModel(
                 onComplete()
             } else {
                 _toastMessage.value = result.exceptionOrNull()?.localizedMessage ?: "Failed to save profile"
+            }
+        }
+    }
+
+    /**
+     * When a user signs in via Sign In (not Register) and no profile record exists yet on this device,
+     * silently bootstrap a clean ready-to-use profile so they land straight on Home without re-asking
+     * for Name, DOB, Gender, Weight, or Height.
+     */
+    fun ensureDefaultProfileForReturningSignIn(
+        displayName: String,
+        phone: String,
+        email: String
+    ) {
+        viewModelScope.launch {
+            val fbUser = Firebase.auth.currentUser
+            val derivedFromEmail = email.trim().substringBefore("@")
+                .replace(Regex("[^a-zA-Z0-9 ]"), " ")
+                .trim()
+                .split(" ")
+                .firstOrNull { it.isNotBlank() }
+                ?.replaceFirstChar { it.uppercaseChar() }
+                .orEmpty()
+            val cleanName = displayName.trim()
+                .ifBlank { fbUser?.displayName.orEmpty().trim() }
+                .ifBlank { derivedFromEmail }
+                .ifBlank { "Athlete" }
+            val resolvedEmail = email.trim().ifBlank { fbUser?.email.orEmpty() }
+            if (resolvedEmail.isNotBlank()) {
+                vaultStore.registerEmailInDirectory(resolvedEmail)
+            }
+            val defaultPhase = GoalPhase.LEAN_BULK
+            val defaultActivity = ActivityLevelOption.MODERATE
+            val targets = calculateDailyTargets(
+                weightKg = 76.0,
+                heightCm = 178.0,
+                birthYear = 2000,
+                gender = GenderOption.MALE,
+                activityLevel = defaultActivity,
+                goalPhase = defaultPhase
+            )
+            val profile = UserProfile(
+                userId = currentUserId,
+                displayName = cleanName,
+                handle = sanitizeAthleteHandle("", cleanName),
+                email = resolvedEmail,
+                phone = phone.trim(),
+                dobDay = 14,
+                dobMonth = 5,
+                dobYear = 2000,
+                gender = GenderOption.MALE.name,
+                weightKg = 76.0,
+                heightCm = 178.0,
+                weightUnit = "KG",
+                heightUnit = "CM",
+                unitSystem = UNIT_EU_METRIC,
+                activityLevel = defaultActivity.name,
+                allergies = emptyList(),
+                goalPhase = defaultPhase.name,
+                dailyCalories = targets.calories,
+                proteinTargetG = targets.proteinG,
+                carbsTargetG = targets.carbsG,
+                fatsTargetG = targets.fatsG,
+                onboardingCompleted = true,
+                publicProfile = true,
+                streakDays = 1,
+                restDaysOfWeek = listOf(7),
+                trophyMonthKey = currentMonthKey()
+            )
+            val result = repository.saveUserProfile(profile, isNewProfile = true)
+            if (result.isSuccess) {
+                vaultStore.markLocalOnboardingFinished()
             }
         }
     }
@@ -485,7 +585,9 @@ class IronViewModel(
         if (!_workoutSession.value.active) {
             _workoutSession.value = ActiveWorkoutSessionState(
                 active = true,
+                paused = false,
                 planTitle = planTitle,
+                startedAtEpochSec = System.currentTimeMillis() / 1000L,
                 elapsedSeconds = 0,
                 finishedExercises = emptySet()
             )
@@ -493,18 +595,58 @@ class IronViewModel(
             workoutStopwatchJob = viewModelScope.launch {
                 while (_workoutSession.value.active) {
                     delay(1000L)
-                    _workoutSession.update { it.copy(elapsedSeconds = it.elapsedSeconds + 1) }
+                    if (!_workoutSession.value.paused) {
+                        _workoutSession.update { it.copy(elapsedSeconds = it.elapsedSeconds + 1) }
+                    }
                 }
             }
             _toastMessage.value = "Workout started — tap any exercise to log sets"
         }
     }
 
+    fun togglePauseWorkoutSession() {
+        if (!_workoutSession.value.active) return
+        _workoutSession.update { it.copy(paused = !it.paused) }
+    }
+
     fun finishWorkoutSession() {
         workoutStopwatchJob?.cancel()
-        val elapsed = _workoutSession.value.elapsedSeconds
+        val snap = _workoutSession.value
+        val elapsed = snap.elapsedSeconds
+        val startedSec = snap.startedAtEpochSec
         _workoutSession.value = ActiveWorkoutSessionState()
         skipRestTimer()
+
+        val allLogs = (workoutLogsState.value as? DataUiState.Success)?.data.orEmpty()
+        val cutoffSec = if (startedSec > 0L) startedSec - 120L else (System.currentTimeMillis() / 1000L) - 3 * 3600L
+        val sessionLogs = allLogs.filter { it.completed && (it.createdAt?.seconds ?: Long.MAX_VALUE) >= cutoffSec }
+        val prsBroken = sessionLogs.filter { it.prType != PrType.NONE.name }
+        val totalVol = sessionLogs.sumOf { it.weightKg * it.reps }
+        val breakdowns = sessionLogs
+            .groupBy { it.exerciseName }
+            .map { (name, list) ->
+                ExerciseSessionBreakdown(
+                    exerciseName = name,
+                    setsCompleted = list.size,
+                    peakWeightKg = list.maxOfOrNull { it.weightKg } ?: 0.0,
+                    totalVolumeKg = list.sumOf { it.weightKg * it.reps },
+                    hasPr = list.any { it.prType != PrType.NONE.name }
+                )
+            }
+            .sortedByDescending { it.totalVolumeKg }
+
+        val timeFmt = SimpleDateFormat("MMM d • h:mm a", Locale.US)
+        _postWorkoutSummary.value = PostWorkoutSummaryData(
+            sessionTitle = snap.planTitle.ifBlank { "IRON Training Session" },
+            durationSeconds = elapsed.coerceAtLeast(60),
+            totalSets = sessionLogs.size,
+            totalVolumeKg = totalVol,
+            prsBroken = prsBroken,
+            sessionLogs = sessionLogs,
+            exerciseBreakdowns = breakdowns,
+            completedAtLabel = timeFmt.format(Date())
+        )
+
         val mins = (elapsed / 60).coerceAtLeast(1)
         val freezeUntil = System.currentTimeMillis() + STREAK_FREEZE_DURATION_MS
         val alreadyFrozenToday = currentUserProfile.streakFreezeUntilMs > System.currentTimeMillis()
@@ -516,7 +658,117 @@ class IronViewModel(
                 holidayUntilMs = 0L
             )
         }
-        _toastMessage.value = "Workout finished ($mins min) • Streak frozen & protected for 16h!"
+        _toastMessage.value = "Workout finished ($mins min) • Streak frozen for 16h!"
+    }
+
+    fun dismissPostWorkoutSummary() {
+        _postWorkoutSummary.value = null
+    }
+
+    fun sharePostWorkoutSummaryToArena(summary: PostWorkoutSummaryData) {
+        viewModelScope.launch {
+            val mins = (summary.durationSeconds / 60).coerceAtLeast(1)
+            val volStr = String.format(Locale.US, "%,.0f", summary.totalVolumeKg)
+            val prNote = if (summary.prsBroken.isNotEmpty()) {
+                " • ${summary.prsBroken.size} new PR${if (summary.prsBroken.size == 1) "" else "s"} broken!"
+            } else ""
+            val res = repository.publishArenaPost(
+                authorName = currentUserProfile.displayName,
+                postType = "PROGRESS_UPDATE",
+                title = "${currentUserProfile.displayName} finished ${summary.sessionTitle}",
+                body = "Duration: ${mins}m • ${summary.totalSets} sets • $volStr kg total volume$prNote"
+            )
+            _postWorkoutSummary.value = null
+            _toastMessage.value = if (res.isSuccess) "Workout Summary shared to IRON Arena!" else "Failed to share summary"
+        }
+    }
+
+    fun addExerciseToActivePlan(exercise: ExercisePrescription) {
+        val activePlan = (workoutPlansState.value as? DataUiState.Success)?.data?.firstOrNull()
+        if (activePlan == null) {
+            saveCustomWorkoutPlan(
+                title = "My Training Session",
+                focusDay = exercise.name,
+                daysPerWeek = 4,
+                exercises = listOf(exercise)
+            )
+            return
+        }
+        val next = activePlan.parsedExercises() + exercise
+        updateActivePlanExercises(activePlan, next)
+        _toastMessage.value = "Added ${exercise.name} to ${activePlan.focusDay.ifBlank { activePlan.title }}"
+    }
+
+    fun swapExerciseInActivePlan(oldExerciseName: String, replacement: ExercisePrescription) {
+        val activePlan = (workoutPlansState.value as? DataUiState.Success)?.data?.firstOrNull() ?: return
+        val current = activePlan.parsedExercises()
+        val idx = current.indexOfFirst { it.name.equals(oldExerciseName, ignoreCase = true) }
+        val updated = if (idx >= 0) {
+            current.toMutableList().apply { set(idx, replacement) }
+        } else {
+            current + replacement
+        }
+        updateActivePlanExercises(activePlan, updated)
+        _toastMessage.value = "Swapped $oldExerciseName -> ${replacement.name}"
+    }
+
+    fun generateAiAutoPrDay(
+        requestedLift: String? = null,
+        cadenceWeeks: Int = 6,
+        customDaysFromNow: Int? = null
+    ) {
+        val recentLogs = (workoutLogsState.value as? DataUiState.Success)?.data.orEmpty()
+        val plan = buildBigThreePrDayPlan(
+            requestedLift = requestedLift ?: "Barbell Bench Press",
+            logs = recentLogs,
+            profile = currentUserProfile,
+            cadenceWeeks = cadenceWeeks,
+            customDaysFromNow = customDaysFromNow
+        )
+        _prDayState.value = PrDayUiState.Ready(plan)
+        if (currentUserProfile.prAlerts) {
+            deviceBridge.postSmartAlert(
+                title = "Big-3 PR Day Scheduled",
+                body = "${plan.primaryLift} test set for ${plan.scheduledDateLabel} (Target: ${String.format(Locale.US, "%.1f", plan.targetNewPrKg)} kg)."
+            )
+        }
+        _toastMessage.value = "${plan.primaryLift} PR Day added for ${plan.scheduledDateLabel}"
+    }
+
+    fun loadPrDayIntoWorkout(plan: AiPrDayPlan) {
+        val exercises = mutableListOf<ExercisePrescription>()
+        plan.warmups.forEach { w ->
+            exercises.add(
+                ExercisePrescription(
+                    name = plan.primaryLift,
+                    sets = 1,
+                    reps = w.reps,
+                    targetWeightKg = w.weightKg,
+                    restSeconds = w.restSeconds,
+                    progressionNote = "${w.label} (${w.percentLabel} warm-up)"
+                )
+            )
+        }
+        plan.attempts.forEach { a ->
+            exercises.add(
+                ExercisePrescription(
+                    name = "${plan.primaryLift} (${a.tierLabel})",
+                    sets = 1,
+                    reps = 1,
+                    targetWeightKg = a.targetWeightKg,
+                    restSeconds = 180,
+                    progressionNote = a.confidenceNote
+                )
+            )
+        }
+        saveCustomWorkoutPlan(
+            title = "PR Day: ${plan.primaryLift}",
+            focusDay = "${plan.headline} (${plan.scheduledDateLabel})",
+            daysPerWeek = 4,
+            exercises = exercises.ifEmpty {
+                listOf(ExercisePrescription(plan.primaryLift, 3, 1, plan.targetNewPrKg, 180, plan.readinessRationale))
+            }
+        )
     }
 
     fun markExerciseFinished(exerciseName: String) {
@@ -755,7 +1007,8 @@ class IronViewModel(
         reps: Int,
         setNumber: Int,
         totalSets: Int,
-        restSeconds: Int
+        restSeconds: Int,
+        setType: String = SetTypeTag.NORMAL.name
     ) {
         viewModelScope.launch {
             val previousLogs = (workoutLogsState.value as? DataUiState.Success)?.data.orEmpty()
@@ -768,7 +1021,8 @@ class IronViewModel(
                 totalSets = totalSets,
                 prType = prType,
                 currentProfile = currentUserProfile,
-                previousLogs = previousLogs
+                previousLogs = previousLogs,
+                setType = setType
             )
             if (result.isSuccess) {
                 deviceBridge.pulseHaptic(heavy = prType != PrType.NONE)
@@ -1309,6 +1563,94 @@ class IronViewModel(
             body = "Pre-workout fuel reminder: ${currentUserProfile.dailyCalories} kcal target active for ${GoalPhase.fromRaw(currentUserProfile.goalPhase).title}."
         )
         _toastMessage.value = "Smart alert sent to notification shade"
+    }
+
+    fun sendMissedWorkoutNotification(daysMissedOverride: Int? = null) {
+        val logs = (workoutLogsState.value as? DataUiState.Success)?.data.orEmpty()
+        val lastMs = logs.maxOfOrNull { (it.createdAt?.seconds ?: 0L) * 1000L } ?: 0L
+        val computedDays = if (lastMs > 0L) {
+            ((System.currentTimeMillis() - lastMs) / 86_400_000L).toInt().coerceAtLeast(2)
+        } else 3
+        val days = daysMissedOverride ?: computedDays
+        deviceBridge.postMissedWorkoutAlert(daysMissed = days)
+        _toastMessage.value = "Missed-workout check-in notification sent!"
+    }
+
+    fun sendHydrationReminderNotification() {
+        deviceBridge.postHydrationAlert(
+            currentLiters = currentUserProfile.waterLiters,
+            targetLiters = 3.0
+        )
+        _toastMessage.value = "Drink Water notification sent!"
+    }
+
+    fun sendSampleArenaMessageNotification(
+        sender: String = "Marcus Vance",
+        channel: String = "#iron-general",
+        preview: String = "Just hit 135 kg Bench PR! Dropped my Push split + dropset finisher in Arena — join our Iron Forge Crew!"
+    ) {
+        deviceBridge.postArenaMessageAlert(
+            sender = sender,
+            channel = channel,
+            preview = preview
+        )
+        _toastMessage.value = "Arena message notification sent to your phone!"
+    }
+
+    private var coachingNudgeChecked = false
+
+    fun checkSmartCoachingNudgesIfNeeded() {
+        if (coachingNudgeChecked) return
+        val profile = (profileState.value as? DataUiState.Success)?.data ?: return
+        val logs = (workoutLogsState.value as? DataUiState.Success)?.data ?: return
+        coachingNudgeChecked = true
+
+        val onHoliday = isHolidayActive(profile)
+        val isRestDay = isTodayScheduledRestDay(profile.restDaysOfWeek)
+        val lastLogMs = logs.maxOfOrNull { (it.createdAt?.seconds ?: 0L) * 1000L } ?: 0L
+        val daysSinceTrain = if (lastLogMs > 0L) ((System.currentTimeMillis() - lastLogMs) / 86_400_000L).toInt() else 0
+
+        if (!onHoliday && !isRestDay && profile.trainingStartReminders && daysSinceTrain >= 2) {
+            deviceBridge.postMissedWorkoutAlert(daysSinceTrain)
+        }
+        if (profile.hydrationReminders && profile.waterLiters < 1.5) {
+            deviceBridge.postHydrationAlert(profile.waterLiters, 3.0)
+        }
+    }
+
+    fun logQuickWatchSets(
+        exerciseName: String,
+        reps: Int,
+        setsCount: Int,
+        weightKg: Double = 60.0
+    ) {
+        viewModelScope.launch {
+            val safeSets = setsCount.coerceIn(1, 10)
+            val safeReps = reps.coerceIn(1, 50)
+            val previousLogs = (workoutLogsState.value as? DataUiState.Success)?.data.orEmpty()
+            for (s in 1..safeSets) {
+                val prType = if (s == safeSets) evaluateSetPr(exerciseName, weightKg, safeReps, previousLogs) else PrType.NONE
+                repository.logCompletedSet(
+                    exerciseName = exerciseName,
+                    weightKg = weightKg,
+                    reps = safeReps,
+                    setNumber = s,
+                    totalSets = safeSets,
+                    prType = prType,
+                    currentProfile = currentUserProfile,
+                    previousLogs = previousLogs,
+                    setType = SetTypeTag.NORMAL.name
+                )
+            }
+            deviceBridge.pulseHaptic(heavy = false)
+            startRestTimer(
+                seconds = 90,
+                exerciseName = "$exerciseName (Watch)",
+                setLabel = "$safeSets×$safeReps logged",
+                nextSetPreview = "Synced from Watch Companion"
+            )
+            _toastMessage.value = "Watch logged $safeSets sets × $safeReps reps of $exerciseName!"
+        }
     }
 
     override fun onCleared() {

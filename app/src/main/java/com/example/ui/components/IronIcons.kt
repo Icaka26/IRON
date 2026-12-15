@@ -1,6 +1,8 @@
 package com.example.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -9,15 +11,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ui.theme.LocalIronColors
 import kotlin.math.PI
 import kotlin.math.cos
@@ -104,7 +110,77 @@ enum class IronIconType {
     WARNING,
     TRASH,
     CHEVRON_UP,
-    CHEVRON_DOWN
+    CHEVRON_DOWN,
+    BARBELL,
+    HEALTH_SYNC,
+    NUT_FREE,
+    DAIRY_FREE,
+    GLUTEN_FREE,
+    DAILY_PROGRESS,
+    GENDER,
+    INFO,
+    EYE,
+    EYE_OFF
+}
+
+@DrawableRes
+private fun sheetDrawableFor(type: IronIconType): Int? = when (type) {
+    // 01 / Navigation & Core
+    IronIconType.HOME -> R.drawable.ic_sheet_home
+    IronIconType.TRAIN -> R.drawable.ic_sheet_workouts
+    IronIconType.BARBELL -> R.drawable.ic_sheet_barbell
+    IronIconType.ARENA, IronIconType.GROUP -> R.drawable.ic_sheet_community
+    IronIconType.TROPHY -> R.drawable.ic_sheet_leaderboard
+    IronIconType.PROFILE -> R.drawable.ic_sheet_profile
+    IronIconType.BELL -> R.drawable.ic_sheet_notifications
+    IronIconType.DM, IronIconType.COMMENT -> R.drawable.ic_sheet_chat
+    IronIconType.SEARCH -> R.drawable.ic_sheet_search
+    IronIconType.SETTINGS -> R.drawable.ic_sheet_settings
+
+    // 02 / Workout & Training
+    IronIconType.DUMBBELL -> R.drawable.ic_sheet_dumbbell
+    IronIconType.REST_TIMER -> R.drawable.ic_sheet_rest_timer
+    IronIconType.TIMER -> R.drawable.ic_sheet_stopwatch
+    IronIconType.AI_SPARK -> R.drawable.ic_sheet_ai_generator
+    IronIconType.ACTIVE_LOG -> R.drawable.ic_sheet_active_log
+    IronIconType.STAR_PR -> R.drawable.ic_sheet_pr_milestone
+    IronIconType.PLAY -> R.drawable.ic_sheet_play
+    IronIconType.PAUSE -> R.drawable.ic_sheet_pause
+    IronIconType.LIVE_WORKOUT -> R.drawable.ic_sheet_live_workout
+
+    // 03 / Health & Metrics
+    IronIconType.STREAK_FLAME -> R.drawable.ic_sheet_calories_flame
+    IronIconType.BODY_SCALE -> R.drawable.ic_sheet_weight_scale
+    IronIconType.HEIGHT_RULER -> R.drawable.ic_sheet_height_ruler
+    IronIconType.STEPS -> R.drawable.ic_sheet_steps
+    IronIconType.HEART_RATE -> R.drawable.ic_sheet_heart_rate
+    IronIconType.WATCH -> R.drawable.ic_sheet_smartwatch
+    IronIconType.SLEEP, IronIconType.MOON -> R.drawable.ic_sheet_sleep
+    IronIconType.WATER_DROP -> R.drawable.ic_sheet_water_drop
+    IronIconType.HEALTH_SYNC -> R.drawable.ic_sheet_health_sync
+
+    // 04 / Diet & Allergies
+    IronIconType.FUEL -> R.drawable.ic_sheet_meal_plan
+    IronIconType.NUT_FREE -> R.drawable.ic_sheet_nut_free
+    IronIconType.DAIRY_FREE -> R.drawable.ic_sheet_dairy_free
+    IronIconType.GLUTEN_FREE -> R.drawable.ic_sheet_gluten_free
+    IronIconType.SWAP -> R.drawable.ic_sheet_swap_meal
+    IronIconType.COFFEE_CUP -> R.drawable.ic_sheet_coffee
+    IronIconType.APPLE -> R.drawable.ic_sheet_apple
+    IronIconType.SHAKER_CUP -> R.drawable.ic_sheet_protein_shaker
+    IronIconType.DAILY_PROGRESS -> R.drawable.ic_sheet_daily_progress
+
+    // 05 / System & Utility
+    IronIconType.LOCK -> R.drawable.ic_sheet_lock
+    IronIconType.EMAIL -> R.drawable.ic_sheet_email
+    IronIconType.PHONE -> R.drawable.ic_sheet_phone
+    IronIconType.CALENDAR -> R.drawable.ic_sheet_calendar
+    IronIconType.GENDER -> R.drawable.ic_sheet_gender
+    IronIconType.EDIT -> R.drawable.ic_sheet_edit
+    IronIconType.CHECK -> R.drawable.ic_sheet_checkmark
+    IronIconType.INFO -> R.drawable.ic_sheet_info
+    IronIconType.SHIELD -> R.drawable.ic_sheet_privacy
+    else -> null
 }
 
 @Composable
@@ -116,6 +192,18 @@ fun IronIcon(
     tint: Color = LocalIronColors.current.primaryText,
     filled: Boolean = false
 ) {
+    val sheetRes = sheetDrawableFor(type)
+    if (sheetRes != null) {
+        Image(
+            painter = painterResource(id = sheetRes),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
+            colorFilter = ColorFilter.tint(tint),
+            modifier = modifier.size(size)
+        )
+        return
+    }
+
     Canvas(
         modifier = modifier
             .size(size) // Strict 1:1 aspect ratio
@@ -999,6 +1087,35 @@ fun IronIcon(
                 drawLine(tint, Offset(6.5f * u, 9.2f * u), Offset(12f * u, 14.8f * u), strokeWidth = stroke.width, cap = StrokeCap.Round)
                 drawLine(tint, Offset(17.5f * u, 9.2f * u), Offset(12f * u, 14.8f * u), strokeWidth = stroke.width, cap = StrokeCap.Round)
             }
+
+            IronIconType.EYE -> {
+                val eye = Path().apply {
+                    moveTo(2.5f * u, 12f * u)
+                    cubicTo(5.2f * u, 6.8f * u, 8.6f * u, 5.2f * u, 12f * u, 5.2f * u)
+                    cubicTo(15.4f * u, 5.2f * u, 18.8f * u, 6.8f * u, 21.5f * u, 12f * u)
+                    cubicTo(18.8f * u, 17.2f * u, 15.4f * u, 18.8f * u, 12f * u, 18.8f * u)
+                    cubicTo(8.6f * u, 18.8f * u, 5.2f * u, 17.2f * u, 2.5f * u, 12f * u)
+                    close()
+                }
+                drawPath(eye, tint, style = stroke)
+                drawCircle(tint, radius = 2.8f * u, center = Offset(12f * u, 12f * u), style = stroke)
+            }
+
+            IronIconType.EYE_OFF -> {
+                val eye = Path().apply {
+                    moveTo(2.5f * u, 12f * u)
+                    cubicTo(5.2f * u, 6.8f * u, 8.6f * u, 5.2f * u, 12f * u, 5.2f * u)
+                    cubicTo(15.4f * u, 5.2f * u, 18.8f * u, 6.8f * u, 21.5f * u, 12f * u)
+                    cubicTo(18.8f * u, 17.2f * u, 15.4f * u, 18.8f * u, 12f * u, 18.8f * u)
+                    cubicTo(8.6f * u, 18.8f * u, 5.2f * u, 17.2f * u, 2.5f * u, 12f * u)
+                    close()
+                }
+                drawPath(eye, tint, style = stroke)
+                drawCircle(tint, radius = 2.6f * u, center = Offset(12f * u, 12f * u), style = thinStroke)
+                drawLine(tint, Offset(4f * u, 20f * u), Offset(20f * u, 4f * u), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            else -> Unit
         }
     }
 }

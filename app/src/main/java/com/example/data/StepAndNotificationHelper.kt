@@ -24,8 +24,13 @@ class IronDeviceBridge(private val context: Context) {
     companion object {
         private const val CHANNEL_LIVE_WORKOUT = "iron_live_workout"
         private const val CHANNEL_REMINDERS = "iron_smart_reminders"
+        private const val CHANNEL_SECURITY_OTP = "iron_security_otp"
         private const val NOTIF_ID_LIVE_TIMER = 4101
         private const val NOTIF_ID_REMINDER = 4102
+        private const val NOTIF_ID_OTP = 4103
+        private const val NOTIF_ID_MISSED_WORKOUT = 4104
+        private const val NOTIF_ID_HYDRATION = 4105
+        private const val NOTIF_ID_ARENA_MSG = 4106
     }
 
     init {
@@ -49,10 +54,19 @@ class IronDeviceBridge(private val context: Context) {
                 "IRON Smart Reminders & PR Alerts",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Meal timing, hydration, pre-workout fuel, and PR milestone celebrations."
+                description = "Missed workout nudges, hydration reminders, Arena messages, and PR alerts."
+            }
+            val otpChannel = NotificationChannel(
+                CHANNEL_SECURITY_OTP,
+                "IRON Security & OTP Codes",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Instant 6-digit verification codes for Phone & Email sign-in."
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
             }
             manager.createNotificationChannel(liveChannel)
             manager.createNotificationChannel(reminderChannel)
+            manager.createNotificationChannel(otpChannel)
         }
     }
 
@@ -100,18 +114,63 @@ class IronDeviceBridge(private val context: Context) {
         }
     }
 
-    fun postSmartAlert(title: String, body: String) {
+    fun postSmartAlert(title: String, body: String, notificationId: Int = NOTIF_ID_REMINDER) {
         if (!hasNotificationPermission()) return
         val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         try {
-            NotificationManagerCompat.from(context).notify(NOTIF_ID_REMINDER, notification)
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun postMissedWorkoutAlert(daysMissed: Int) {
+        val safeDays = daysMissed.coerceAtLeast(2)
+        postSmartAlert(
+            title = "IRON • Time to Train!",
+            body = "You've missed $safeDays training days. Don't lose momentum — even a 25-min session protects your strength streak!",
+            notificationId = NOTIF_ID_MISSED_WORKOUT
+        )
+    }
+
+    fun postHydrationAlert(currentLiters: Double, targetLiters: Double = 3.0) {
+        val remaining = (targetLiters - currentLiters).coerceAtLeast(0.25)
+        postSmartAlert(
+            title = "IRON • Drink Water Reminder",
+            body = "You're at ${String.format(Locale.US, "%.2f", currentLiters)}L today. Drink 350 ml now (${String.format(Locale.US, "%.2f", remaining)}L left for optimal muscle recovery).",
+            notificationId = NOTIF_ID_HYDRATION
+        )
+    }
+
+    fun postArenaMessageAlert(sender: String, channel: String, preview: String) {
+        postSmartAlert(
+            title = "IRON Arena • $sender in $channel",
+            body = preview,
+            notificationId = NOTIF_ID_ARENA_MSG
+        )
+    }
+
+    fun postOtpNotification(code: String, targetLabel: String) {
+        if (!hasNotificationPermission()) return
+        val spaced = if (code.length == 6) "${code.take(3)} ${code.drop(3)}" else code
+        val notification = NotificationCompat.Builder(context, CHANNEL_SECURITY_OTP)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("IRON Security Code: $spaced")
+            .setContentText("Verification code for $targetLabel. Expires in 10 minutes. Never share this code.")
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIF_ID_OTP, notification)
         } catch (_: SecurityException) {
         }
     }

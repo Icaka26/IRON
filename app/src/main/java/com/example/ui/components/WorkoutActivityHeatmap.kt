@@ -41,10 +41,12 @@ import com.example.data.formatRemainingFreeze
 import com.example.data.isHolidayActive
 import com.example.data.isTodayScheduledRestDay
 import com.example.data.weekdayShortLabel
+import androidx.compose.foundation.verticalScroll
 import com.example.ui.theme.IronForgeOrange
 import com.example.ui.theme.IronGold
 import com.example.ui.theme.IronMonoFont
 import com.example.ui.theme.LocalIronColors
+import com.example.ui.theme.MuscleHeatHighOrange
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -60,8 +62,8 @@ private data class HeatmapDayCell(
 )
 
 /**
- * GitHub Contributions-style 52-week Workout Activity Graph matching the user's reference image.
- * Shows Mon/Wed/Fri row labels, month headers across the year, intensity squares (0..4) in Forge Orange,
+ * GitHub Contributions-style 52-week Workout Activity Graph.
+ * Shows Mon/Wed/Fri row labels, month headers across the year, emerald intensity squares (0..4),
  * plus Rest Day & 16-Hour Freeze / Holiday indicators.
  */
 @Composable
@@ -69,6 +71,8 @@ fun WorkoutActivityHeatmapCard(
     workoutLogs: List<WorkoutLog>,
     profile: UserProfile,
     onOpenStreakSettings: () -> Unit,
+    showOuterCard: Boolean = true,
+    showShieldButton: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalIronColors.current
@@ -153,232 +157,246 @@ fun WorkoutActivityHeatmapCard(
 
     val scrollState = rememberScrollState()
     LaunchedEffect(Unit) {
-        // Scroll to the right edge so the most recent months are immediately visible
         scrollState.scrollTo(scrollState.maxValue)
     }
 
-    val emptyCellColor = if (colors.isDark) Color(0xFF141418) else Color(0xFFF3F3F6)
-    val emptyBorderColor = if (colors.isDark) Color(0xFF3A3A44) else Color(0xFFDCDCE2)
-    val restTintColor = if (colors.isDark) Color(0xFF1F2430) else Color(0xFFECEEF4)
-    val level1 = Color(0xFF7A4400)
-    val level2 = Color(0xFFB36800)
-    val level3 = IronForgeOrange
-    val level4 = Color(0xFFFFC94D)
-    val freezeColor = Color(0xFF38BDF8)
+    val emptyCellColor = if (colors.isDark) Color(0xFF16161A) else Color(0xFFF4F4F5)
+    val emptyBorderColor = if (colors.isDark) Color(0xFF2E2E36) else Color(0xFFDFDFE4)
+    val restTintColor = if (colors.isDark) Color(0xFF202026) else Color(0xFFE4E4E8)
+    val level1 = if (colors.isDark) Color(0xFF3F3F46) else Color(0xFFD4D4D8)
+    val level2 = if (colors.isDark) Color(0xFF71717A) else Color(0xFFA1A1AA)
+    val level3 = if (colors.isDark) Color(0xFFB4B4BC) else Color(0xFF52525B)
+    val level4 = if (colors.isDark) Color(0xFFFAFAFC) else Color(0xFF0E0E10)
+    val freezeColor = if (colors.isDark) Color(0xFFA1A1AA) else Color(0xFF52525B)
 
-    IronCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("workout_activity_heatmap_card")
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "$totalWorkoutsYear workout day${if (totalWorkoutsYear == 1) "" else "s"} in the last year",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.primaryText
-                )
-                Spacer(Modifier.height(2.dp))
-                val statusSummary = when {
-                    freezeRemaining != null -> "16h Freeze Active • $freezeRemaining left"
-                    holidayActive -> "Holiday Timeout Active • Streak Paused"
-                    todayIsRest -> "Scheduled Rest Day • Streak Protected"
-                    else -> "${profile.streakDays}-day fire streak • ${profile.restDaysOfWeek.joinToString("/") { weekdayShortLabel(it) }} rest"
-                }
-                Text(
-                    text = statusSummary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = when {
-                        freezeRemaining != null -> freezeColor
-                        holidayActive -> IronGold
-                        else -> colors.secondaryText
-                    },
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = colors.surfaceSubtle,
-                border = BorderStroke(1.dp, colors.border),
-                modifier = Modifier
-                    .clickable(onClick = onOpenStreakSettings)
-                    .testTag("streak_settings_chip")
+    val content: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IronIcon(
-                        type = if (freezeRemaining != null) IronIconType.SNOWFLAKE
-                        else if (holidayActive) IronIconType.HOLIDAY
-                        else IronIconType.STREAK_FLAME,
-                        contentDescription = "Streak Shield",
-                        size = 14.dp,
-                        tint = if (freezeRemaining != null) freezeColor else IronForgeOrange,
-                        filled = freezeRemaining == null && !holidayActive
-                    )
-                    Spacer(Modifier.width(5.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Streak Shield",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "$totalWorkoutsYear workout day${if (totalWorkoutsYear == 1) "" else "s"} in the last year",
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = colors.primaryText
                     )
+                    Spacer(Modifier.height(2.dp))
+                    val statusSummary = when {
+                        freezeRemaining != null -> "16h Freeze Active • $freezeRemaining left"
+                        holidayActive -> "Holiday Timeout Active • Streak Paused"
+                        todayIsRest -> "Scheduled Rest Day • Streak Protected"
+                        else -> "${profile.streakDays}-day fire streak • ${profile.restDaysOfWeek.joinToString("/") { weekdayShortLabel(it) }} rest"
+                    }
+                    Text(
+                        text = statusSummary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = when {
+                            freezeRemaining != null -> freezeColor
+                            holidayActive -> IronGold
+                            else -> colors.secondaryText
+                        },
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                if (showShieldButton) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = colors.surfaceSubtle,
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier
+                            .clickable(onClick = onOpenStreakSettings)
+                            .testTag("streak_settings_chip")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IronIcon(
+                                type = if (freezeRemaining != null) IronIconType.SNOWFLAKE
+                                else if (holidayActive) IronIconType.HOLIDAY
+                                else IronIconType.STREAK_FLAME,
+                                contentDescription = "Streak Shield",
+                                size = 14.dp,
+                                tint = if (freezeRemaining != null) freezeColor else MuscleHeatHighOrange,
+                                filled = freezeRemaining == null && !holidayActive
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = "Streak Shield",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.primaryText
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Bordered GitHub-style matrix box
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (colors.isDark) Color(0xFF0A0C10) else colors.surface)
+                    .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 10.dp)
+            ) {
+                Column {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Column(
+                            modifier = Modifier.padding(top = 17.dp, end = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            val dayLabels = listOf("", "Mon", "", "Wed", "", "Fri", "")
+                            dayLabels.forEach { lbl ->
+                                Box(
+                                    modifier = Modifier.height(11.dp),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    if (lbl.isNotEmpty()) {
+                                        Text(
+                                            text = lbl,
+                                            fontSize = 9.sp,
+                                            lineHeight = 10.sp,
+                                            color = colors.secondaryText
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.horizontalScroll(scrollState),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            weeks.forEachIndexed { colIndex, days ->
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    horizontalAlignment = Alignment.Start
+                                ) {
+                                    Box(modifier = Modifier.height(14.dp)) {
+                                        val mLbl = monthLabels[colIndex]
+                                        if (mLbl.isNotEmpty()) {
+                                            Text(
+                                                text = mLbl,
+                                                fontSize = 9.sp,
+                                                lineHeight = 11.sp,
+                                                color = colors.secondaryText,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    days.forEach { cell ->
+                                        if (cell.isFuture) {
+                                            Spacer(Modifier.size(11.dp))
+                                        } else {
+                                            val fill = when {
+                                                cell.isToday && freezeRemaining != null && cell.setsLogged == 0 -> freezeColor.copy(alpha = 0.7f)
+                                                cell.setsLogged >= 12 -> level4
+                                                cell.setsLogged >= 7 -> level3
+                                                cell.setsLogged >= 3 -> level2
+                                                cell.setsLogged >= 1 -> level1
+                                                cell.isScheduledRestDay -> restTintColor
+                                                else -> emptyCellColor
+                                            }
+                                            val cellBorder = when {
+                                                cell.isToday && freezeRemaining != null -> freezeColor
+                                                cell.isToday -> MuscleHeatHighOrange
+                                                cell.setsLogged > 0 -> Color.Transparent
+                                                else -> emptyBorderColor
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(11.dp)
+                                                    .clip(RoundedCornerShape(2.5.dp))
+                                                    .background(fill)
+                                                    .border(
+                                                        width = if (cell.isToday) 1.2.dp else 0.7.dp,
+                                                        color = cellBorder,
+                                                        shape = RoundedCornerShape(2.5.dp)
+                                                    )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (freezeRemaining != null) "Streak frozen ($freezeRemaining)"
+                            else "Rest days & 16h freeze protect streak",
+                            fontSize = 10.sp,
+                            color = colors.secondaryText
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text("Less", fontSize = 10.sp, color = colors.secondaryText)
+                            listOf(emptyCellColor, level1, level2, level3, level4).forEachIndexed { idx, col ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(col)
+                                        .border(
+                                            0.7.dp,
+                                            if (idx == 0) emptyBorderColor else Color.Transparent,
+                                            RoundedCornerShape(2.dp)
+                                        )
+                                )
+                            }
+                            Text("More", fontSize = 10.sp, color = colors.secondaryText)
+                        }
+                    }
                 }
             }
         }
+    }
 
-        Spacer(Modifier.height(12.dp))
-
-        // Bordered GitHub-style matrix box
-        Box(
-            modifier = Modifier
+    if (showOuterCard) {
+        IronCard(
+            modifier = modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (colors.isDark) Color(0xFF0A0A0D) else colors.surface)
-                .border(1.dp, colors.border, RoundedCornerShape(12.dp))
-                .padding(horizontal = 10.dp, vertical = 10.dp)
+                .testTag("workout_activity_heatmap_card")
         ) {
-            Column {
-                Row(verticalAlignment = Alignment.Top) {
-                    // Left day-of-week column (Mon / Wed / Fri aligned with rows 1, 3, 5)
-                    Column(
-                        modifier = Modifier.padding(top = 17.dp, end = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        val dayLabels = listOf("", "Mon", "", "Wed", "", "Fri", "")
-                        dayLabels.forEach { lbl ->
-                            Box(
-                                modifier = Modifier.height(11.dp),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (lbl.isNotEmpty()) {
-                                    Text(
-                                        text = lbl,
-                                        fontSize = 9.sp,
-                                        lineHeight = 10.sp,
-                                        color = colors.secondaryText
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Scrollable 53-week matrix
-                    Row(
-                        modifier = Modifier.horizontalScroll(scrollState),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        weeks.forEachIndexed { colIndex, days ->
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                                horizontalAlignment = Alignment.Start
-                            ) {
-                                Box(modifier = Modifier.height(14.dp)) {
-                                    val mLbl = monthLabels[colIndex]
-                                    if (mLbl.isNotEmpty()) {
-                                        Text(
-                                            text = mLbl,
-                                            fontSize = 9.sp,
-                                            lineHeight = 11.sp,
-                                            color = colors.secondaryText,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                                days.forEach { cell ->
-                                    if (cell.isFuture) {
-                                        Spacer(Modifier.size(11.dp))
-                                    } else {
-                                        val fill = when {
-                                            cell.isToday && freezeRemaining != null && cell.setsLogged == 0 -> freezeColor.copy(alpha = 0.7f)
-                                            cell.setsLogged >= 12 -> level4
-                                            cell.setsLogged >= 7 -> level3
-                                            cell.setsLogged >= 3 -> level2
-                                            cell.setsLogged >= 1 -> level1
-                                            cell.isScheduledRestDay -> restTintColor
-                                            else -> emptyCellColor
-                                        }
-                                        val cellBorder = when {
-                                            cell.isToday && freezeRemaining != null -> freezeColor
-                                            cell.isToday -> IronForgeOrange
-                                            cell.setsLogged > 0 -> Color.Transparent
-                                            else -> emptyBorderColor
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .size(11.dp)
-                                                .clip(RoundedCornerShape(2.5.dp))
-                                                .background(fill)
-                                                .border(
-                                                    width = if (cell.isToday) 1.2.dp else 0.7.dp,
-                                                    color = cellBorder,
-                                                    shape = RoundedCornerShape(2.5.dp)
-                                                )
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                // Footer Legend (matching GitHub's "Less [][][][][] More")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (freezeRemaining != null) "Streak frozen ($freezeRemaining)"
-                        else "Rest days & 16h freeze protect streak",
-                        fontSize = 10.sp,
-                        color = colors.secondaryText
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text("Less", fontSize = 10.sp, color = colors.secondaryText)
-                        listOf(emptyCellColor, level1, level2, level3, level4).forEachIndexed { idx, col ->
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(col)
-                                    .border(
-                                        0.7.dp,
-                                        if (idx == 0) emptyBorderColor else Color.Transparent,
-                                        RoundedCornerShape(2.dp)
-                                    )
-                            )
-                        }
-                        Text("More", fontSize = 10.sp, color = colors.secondaryText)
-                    }
-                }
-            }
+            content()
+        }
+    } else {
+        Box(modifier = modifier.fillMaxWidth().testTag("workout_activity_heatmap_card")) {
+            content()
         }
     }
 }
 
 /**
- * Interactive Streak Shield Dialog:
+ * Interactive Streak & Training Consistency Dialog:
+ * - Shows how you have trained (GitHub-style 52-week consistency heatmap)
  * - Shows active Fire Streak + live 16-Hour Post-Workout Streak Freeze countdown
  * - Lets user pick weekly Rest Days (Mon..Sun) so resting never resets the streak
  * - Lets user activate/cancel Holiday Mode Timeout (3d, 7d, 14d)
+ * - Optional shortcut to full Calendar History & AI PR Day
  */
 @Composable
 fun StreakProtectionDialog(
     profile: UserProfile,
+    workoutLogs: List<WorkoutLog> = emptyList(),
     onToggleRestDay: (Int) -> Unit,
     onSetHolidayMode: (enabled: Boolean, days: Int) -> Unit,
+    onOpenCalendarHistory: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val colors = LocalIronColors.current
@@ -394,8 +412,8 @@ fun StreakProtectionDialog(
                 IronIcon(
                     type = IronIconType.STREAK_FLAME,
                     contentDescription = null,
-                    size = 22.dp,
-                    tint = IronForgeOrange,
+                    size = 24.dp,
+                    tint = MuscleHeatHighOrange,
                     filled = true
                 )
                 Spacer(Modifier.width(8.dp))
@@ -407,7 +425,7 @@ fun StreakProtectionDialog(
                         color = colors.primaryText
                     )
                     Text(
-                        text = "Rest Days • Holiday Timeout • 16h Freeze",
+                        text = "Training Consistency • Rest Days • 16h Freeze",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.secondaryText
                     )
@@ -415,14 +433,39 @@ fun StreakProtectionDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // 0. GitHub-style Training Consistency Heatmap ("How You've Trained")
+                WorkoutActivityHeatmapCard(
+                    workoutLogs = workoutLogs,
+                    profile = profile,
+                    onOpenStreakSettings = {},
+                    showOuterCard = false,
+                    showShieldButton = false
+                )
+
+                if (onOpenCalendarHistory != null) {
+                    IronSecondaryButton(
+                        text = "Open Full Calendar History & PR Day",
+                        onClick = {
+                            onDismiss()
+                            onOpenCalendarHistory()
+                        },
+                        testTag = "streak_open_calendar_history_button"
+                    )
+                }
+
+                HorizontalDivider(color = colors.border)
+
                 // 1. Automatic 16-Hour Post-Workout Freeze Status
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (freezeRemaining != null) Color(0xFF0EA5E9).copy(alpha = 0.12f) else colors.surfaceSubtle,
+                    color = colors.surfaceSubtle,
                     border = BorderStroke(
                         1.dp,
-                        if (freezeRemaining != null) Color(0xFF38BDF8) else colors.border
+                        if (freezeRemaining != null) colors.primaryText else colors.border
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -434,7 +477,7 @@ fun StreakProtectionDialog(
                             type = IronIconType.SNOWFLAKE,
                             contentDescription = "16h Freeze",
                             size = 20.dp,
-                            tint = if (freezeRemaining != null) Color(0xFF0284C7) else colors.secondaryText
+                            tint = if (freezeRemaining != null) colors.primaryText else colors.secondaryText
                         )
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -446,7 +489,7 @@ fun StreakProtectionDialog(
                             )
                             Text(
                                 text = if (freezeRemaining != null) {
-                                    "Protected for $freezeRemaining — automatically triggered when you finished your workout."
+                                    "Protected for $freezeRemaining — triggered when you finished your workout."
                                 } else {
                                     "Finish any workout session to lock & freeze your streak for 16 hours automatically."
                                 },
@@ -577,7 +620,7 @@ fun StreakProtectionDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Done", fontWeight = FontWeight.Bold, color = colors.primaryText)
+                Text("Done", fontWeight = FontWeight.Bold, color = colors.accent)
             }
         }
     )

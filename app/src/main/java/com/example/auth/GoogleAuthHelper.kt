@@ -16,6 +16,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -117,6 +118,63 @@ fun onGoogleSignInClicked(
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "Sign in failed. Please try again.")
+        }
+    }
+}
+
+/**
+ * Launches Firebase Auth Federated OAuth (GitHub or Facebook) using the official Android OAuthProvider flow.
+ */
+fun onFederatedOAuthClicked(
+    context: Context,
+    providerId: String,
+    providerDisplayName: String,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope,
+    onAuthCancelled: () -> Unit = {}
+) {
+    val activity = context.findActivity() ?: run {
+        onAuthError("Unable to launch $providerDisplayName sign-in without an Activity context.")
+        return
+    }
+    val providerBuilder = OAuthProvider.newBuilder(providerId)
+    if (providerId == "github.com") {
+        providerBuilder.setScopes(listOf("read:user", "user:email"))
+    } else if (providerId == "facebook.com") {
+        providerBuilder.setScopes(listOf("email", "public_profile"))
+    }
+    val provider = providerBuilder.build()
+
+    scope.launch {
+        try {
+            val pending = Firebase.auth.pendingAuthResult
+            if (pending != null) {
+                pending.await()
+            } else {
+                Firebase.auth.startActivityForSignInWithProvider(activity, provider).await()
+            }
+            onAuthSuccess()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.localizedMessage.orEmpty()
+            Log.w("Auth", "$providerDisplayName OAuth failed: $msg", e)
+            if (msg.contains("cancel", ignoreCase = true)) {
+                onAuthCancelled()
+            } else if (msg.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) ||
+                msg.contains("provider is disabled", ignoreCase = true) ||
+                msg.contains("not enabled", ignoreCase = true) ||
+                msg.contains("CONFIGURATION_NOT_FOUND", ignoreCase = true)
+            ) {
+                onAuthError(
+                    "$providerDisplayName OAuth needs to be enabled in Firebase Console -> Authentication -> Sign-in method. Meanwhile you can sign in with Email, Phone, or Google."
+                )
+            } else {
+                onAuthError(
+                    "$providerDisplayName sign-in couldn't complete (${msg.ifBlank { "check Firebase Auth provider setup" }}). You can also continue with Email, Phone, or Google."
+                )
+            }
         }
     }
 }

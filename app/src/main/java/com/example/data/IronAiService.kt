@@ -539,4 +539,137 @@ class IronAiService {
             ingredients = ingredients
         )
     }
+
+    private val prDaySchema = Schema.obj(
+        properties = mapOf(
+            "scheduledDateLabel" to Schema.string(description = "Recommended upcoming PR Day date label e.g. This Saturday (Peak Recovery)"),
+            "headline" to Schema.string(description = "Short punchy PR day title"),
+            "primaryLift" to Schema.string(description = "Main compound lift selected for 1RM attempt"),
+            "currentEstimated1RmKg" to Schema.double(description = "Athlete's current estimated 1RM in kg"),
+            "targetNewPrKg" to Schema.double(description = "Target new 1RM PR weight in kg"),
+            "readinessRationale" to Schema.string(description = "1-2 sentences explaining why this date and target are optimal based on lift trend and recovery"),
+            "warmups" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "label" to Schema.string(description = "Warm-up set name e.g. Bar Groove, Ramp 1"),
+                        "percentLabel" to Schema.string(description = "Percent of 1RM e.g. 50%, 70%, 82%, 90%"),
+                        "weightKg" to Schema.double(description = "Weight in kg"),
+                        "reps" to Schema.integer(description = "Reps (1-8)"),
+                        "restSeconds" to Schema.integer(description = "Rest seconds (60-180)")
+                    )
+                ),
+                description = "4 progressive warm-up ramp sets leading into 1RM attempts"
+            ),
+            "attempts" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "attemptNumber" to Schema.integer(description = "1, 2, or 3"),
+                        "tierLabel" to Schema.string(description = "Opener, Target PR, or Stretch PR"),
+                        "targetWeightKg" to Schema.double(description = "Attempt weight in kg"),
+                        "confidenceNote" to Schema.string(description = "Short tactical cue for this attempt")
+                    )
+                ),
+                description = "3 structured 1RM PR attempts (Opener, Target PR, Stretch PR)"
+            )
+        )
+    )
+
+    private fun prDayConfig(level: ThinkingLevel) = generationConfig {
+        responseMimeType = "application/json"
+        responseSchema = prDaySchema
+        maxOutputTokens = 3072
+        thinkingConfig = thinkingConfig { thinkingLevel = level }
+    }
+
+    private val primaryPrDayModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = PRIMARY_MODEL,
+            generationConfig = prDayConfig(ThinkingLevel.LOW),
+            systemInstruction = workoutSystemInstruction
+        )
+    }
+
+    private val fallbackPrDayModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = FALLBACK_MODEL,
+            generationConfig = prDayConfig(ThinkingLevel.MINIMAL),
+            systemInstruction = workoutSystemInstruction
+        )
+    }
+
+    suspend fun generateAutoPrDayPlan(
+        profile: UserProfile,
+        recentLogs: List<WorkoutLog>,
+        requestedLift: String? = null
+    ): AiPrDayPlan {
+        val grouped = recentLogs
+            .filter { it.completed && it.weightKg > 0.0 }
+            .groupBy { it.exerciseName }
+            .entries
+            .sortedByDescending { it.value.size }
+            .take(6)
+            .joinToString("; ") { (name, list) ->
+                val best = list.maxOf { estimateOneRepMaxKg(it.weightKg, it.reps) }
+                val peak = list.maxOf { it.weightKg }
+                "$name: peak ${peak}kg, est 1RM ${best}kg (${list.size} sets)"
+            }
+            .ifBlank { "No recent logs yet; base on ${profile.weightKg}kg bodyweight intermediate Barbell Bench Press (est 1RM ${(profile.weightKg * 1.1).toInt()}kg)." }
+
+        val cal = java.util.Calendar.getInstance()
+        cal.add(java.util.Calendar.DAY_OF_YEAR, 3)
+        val suggestedDate = java.text.SimpleDateFormat("EEE, MMM d", java.util.Locale.US).format(cal.time)
+
+        val prompt = buildString {
+            appendLine("Auto-schedule an optimal upcoming 1RM PR Test Day for an IRON athlete.")
+            appendLine("Suggested peak-recovery date window: around $suggestedDate (Rest days: ${profile.restDaysOfWeek.joinToString { weekdayShortLabel(it) }})")
+            appendLine("Athlete: ${profile.weightKg}kg, Goal Phase=${GoalPhase.fromRaw(profile.goalPhase).title}, Streak=${profile.streakDays}d, Sleep=${profile.sleepMinutes / 60}h")
+            if (!requestedLift.isNullOrBlank()) {
+                appendLine("Preferred lift to peak: $requestedLift")
+            }
+            appendLine("Recent lift telemetry: $grouped")
+            appendLine("Return 4 progressive warm-up ramp sets (50%, 70%, 82%, 90%) and 3 1RM attempts (Attempt 1 Opener ~95%, Attempt 2 Target PR ~102.5%, Attempt 3 Stretch PR ~105%).")
+        }
+
+        val rawJson = streamJsonWithFallback(primaryPrDayModel, fallbackPrDayModel, prompt)
+        if (rawJson.isBlank()) throw IllegalStateException("AI returned an empty PR Day plan.")
+
+        val json = JSONObject(rawJson)
+        val warmArr = json.optJSONArray("warmups")
+        val warmups = if (warmArr != null) {
+            (0 until warmArr.length()).mapNotNull { i ->
+                val o = warmArr.optJSONObject(i) ?: return@mapNotNull null
+                PrWarmupStep(
+                    label = o.optString("label", "Warm-up ${i + 1}").take(40),
+                    percentLabel = o.optString("percentLabel", "${50 + i * 12}%").take(16),
+                    weightKg = o.optDouble("weightKg", 40.0).coerceIn(20.0, 400.0),
+                    reps = o.optInt("reps", 5).coerceIn(1, 15),
+                    restSeconds = o.optInt("restSeconds", 90).coerceIn(45, 240)
+                )
+            }
+        } else emptyList()
+
+        val attArr = json.optJSONArray("attempts")
+        val attempts = if (attArr != null) {
+            (0 until attArr.length()).mapNotNull { i ->
+                val o = attArr.optJSONObject(i) ?: return@mapNotNull null
+                PrAttemptStep(
+                    attemptNumber = o.optInt("attemptNumber", i + 1).coerceIn(1, 5),
+                    tierLabel = o.optString("tierLabel", "Attempt ${i + 1}").take(32),
+                    targetWeightKg = o.optDouble("targetWeightKg", 90.0).coerceIn(20.0, 450.0),
+                    confidenceNote = o.optString("confidenceNote", "Controlled descent, explosive lockout.").take(140)
+                )
+            }
+        } else emptyList()
+
+        return AiPrDayPlan(
+            scheduledDateLabel = json.optString("scheduledDateLabel", suggestedDate).take(48),
+            headline = json.optString("headline", "Peak 1RM Test Day").take(80),
+            primaryLift = json.optString("primaryLift", requestedLift ?: "Barbell Bench Press").take(64),
+            currentEstimated1RmKg = json.optDouble("currentEstimated1RmKg", 90.0).coerceIn(20.0, 400.0),
+            targetNewPrKg = json.optDouble("targetNewPrKg", 95.0).coerceIn(20.0, 450.0),
+            readinessRationale = json.optString("readinessRationale", "Volume trend and recovery support a safe 1RM peak attempt.").take(260),
+            warmups = warmups,
+            attempts = attempts
+        )
+    }
 }

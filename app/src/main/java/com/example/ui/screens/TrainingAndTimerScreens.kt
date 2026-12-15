@@ -77,11 +77,14 @@ import com.example.data.EXERCISE_CATALOG
 import com.example.data.ExercisePrescription
 import com.example.data.PrMilestoneCelebration
 import com.example.data.PrType
+import com.example.data.SetTypeTag
 import com.example.data.UNIT_EU_METRIC
 import com.example.data.WorkoutLog
 import com.example.data.WorkoutPlan
+import com.example.data.calculatePlatesPerSide
 import com.example.data.displayWeightToKg
 import com.example.data.estimateOneRepMaxKg
+import com.example.data.evaluateSetPr
 import com.example.data.formatWeight
 import com.example.data.formatWeightDelta
 import com.example.data.kgToDisplayWeight
@@ -101,10 +104,12 @@ import com.example.ui.components.IronRotaryTimerDial
 import com.example.ui.components.IronSecondaryButton
 import com.example.ui.components.IronSegmentedControl
 import com.example.ui.components.WeightTrendGraph
+import com.example.ui.components.ExerciseArtImage
 import com.example.ui.components.exerciseDrawableFor
 import com.example.ui.components.exerciseTargetMusclesFor
 import com.example.ui.components.musclesForExercise
 import com.example.ui.components.musclesForPlan
+import com.example.ui.components.musclesForWeeklyLogs
 import com.example.ui.theme.IronBronze
 import com.example.ui.theme.IronGold
 import com.example.ui.theme.IronJetBlack
@@ -112,6 +117,7 @@ import com.example.ui.theme.IronMonoFont
 import com.example.ui.theme.IronSilver
 import com.example.ui.theme.IronWhite
 import com.example.ui.theme.LocalIronColors
+import com.example.ui.theme.MuscleHeatHighOrange
 import com.example.viewmodel.ActiveWorkoutSessionState
 import com.example.viewmodel.AiTaskState
 import com.example.viewmodel.FormGuideState
@@ -143,6 +149,41 @@ private val REST_TIMER_PRESETS = listOf(
     150 to "2:30",
     180 to "3:00"
 )
+
+/**
+ * Science-based automatic rest time (NSCA / Schoenfeld hypertrophy & strength protocols).
+ * Returns (recommendedSeconds, conciseScienceExplanation).
+ */
+fun calculateScienceRest(
+    exerciseName: String,
+    reps: Int,
+    setType: SetTypeTag = SetTypeTag.NORMAL
+): Pair<Int, String> {
+    if (setType == SetTypeTag.WARMUP) return 60 to "Warm-up • ATP & CNS priming"
+    if (setType == SetTypeTag.DROP) return 45 to "Drop set • metabolic density"
+    if (setType == SetTypeTag.SUPERSET) return 30 to "Superset • quick swap to paired lift"
+
+    val n = exerciseName.lowercase(Locale.US)
+    val isCompound = listOf(
+        "bench", "squat", "deadlift", "row", "press", "pull-up", "pullup", "chin-up",
+        "pulldown", "dip", "rdl", "romanian", "lunge", "hip thrust", "leg press",
+        "hack", "t-bar", "overhead", "ohp", "military", "clean", "snatch"
+    ).any { it in n }
+
+    val (baseSec, baseReason) = when {
+        isCompound && reps <= 5 -> 180 to "Heavy compound • CNS & ATP recovery"
+        isCompound && reps <= 10 -> 120 to "Compound hypertrophy • mechanical load"
+        isCompound -> 90 to "High-rep compound • volume recovery"
+        reps <= 8 -> 90 to "Heavy isolation • tension recovery"
+        else -> 60 to "Isolation hypertrophy • metabolic pump"
+    }
+
+    return if (setType == SetTypeTag.FAILURE) {
+        (baseSec + 30).coerceAtMost(240) to "$baseReason + Failure buffer"
+    } else {
+        baseSec to baseReason
+    }
+}
 
 fun formatRestShort(seconds: Int): String {
     val m = seconds / 60
@@ -178,7 +219,7 @@ fun TrainingScreen(
     onGenerateSplit: (splitType: String, daysPerWeek: Int, focusDay: String) -> Unit,
     onSaveCustomWorkout: (title: String, focusDay: String, daysPerWeek: Int, exercises: List<ExercisePrescription>) -> Unit,
     onSavePlanExerciseOrder: (plan: WorkoutPlan, reorderedExercises: List<ExercisePrescription>) -> Unit,
-    onLogSet: (exerciseName: String, weightKg: Double, reps: Int, setNum: Int, totalSets: Int, restSec: Int) -> Unit,
+    onLogSet: (exerciseName: String, weightKg: Double, reps: Int, setNum: Int, totalSets: Int, restSec: Int, setType: String) -> Unit,
     onPublishSplit: (WorkoutPlan) -> Unit,
     onOpenExerciseDetail: (
         exerciseName: String,
@@ -188,6 +229,12 @@ fun TrainingScreen(
         restSeconds: Int,
         startInActiveLogMode: Boolean
     ) -> Unit,
+    onOpenExerciseLibrary: (replacingName: String?) -> Unit = {},
+    onOpenCalendarHistory: () -> Unit = {},
+    onOpenLockScreen: () -> Unit = {},
+    streakDays: Int = 1,
+    streakFrozen: Boolean = false,
+    onOpenStreakModal: () -> Unit = {},
     onOpenTimer: () -> Unit
 ) {
     val context = LocalContext.current
@@ -289,46 +336,135 @@ fun TrainingScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text("Training", style = MaterialTheme.typography.headlineLarge, color = colors.primaryText)
-                        Text(
-                            text = "My workout, custom builder & AI workout plans",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.secondaryText
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (restTimer.active) colors.buttonBg else colors.surfaceElevated,
-                        border = BorderStroke(1.dp, if (restTimer.active) colors.buttonBg else colors.border),
-                        modifier = Modifier
-                            .clickable(onClick = onOpenTimer)
-                            .testTag("training_open_timer_button")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Training", style = MaterialTheme.typography.headlineLarge, color = colors.primaryText)
+                            Text(
+                                text = activePlan?.focusDay ?: "My workout, custom builder & AI plans",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IronIcon(
-                                type = IronIconType.TIMER,
-                                contentDescription = "Rest Timer",
-                                tint = if (restTimer.active) colors.buttonFg else colors.primaryText,
-                                size = 16.dp
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = colors.accentTint,
+                                border = BorderStroke(1.dp, colors.accentBorder),
+                                modifier = Modifier
+                                    .clickable(onClick = onOpenCalendarHistory)
+                                    .testTag("training_open_history_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    IronIcon(
+                                        type = IronIconType.TREND_UP,
+                                        contentDescription = "Calendar History & AI PR Day",
+                                        tint = colors.accent,
+                                        size = 15.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "History",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.accent
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (restTimer.active) colors.buttonBg else colors.surfaceElevated,
+                                border = BorderStroke(1.dp, if (restTimer.active) colors.buttonBg else colors.border),
+                                modifier = Modifier
+                                    .clickable(onClick = onOpenTimer)
+                                    .testTag("training_open_timer_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    IronIcon(
+                                        type = IronIconType.TIMER,
+                                        contentDescription = "Rest Timer",
+                                        tint = if (restTimer.active) colors.buttonFg else colors.primaryText,
+                                        size = 16.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = if (restTimer.active) {
+                                            String.format(Locale.US, "%02d:%02d", restTimer.remainingSeconds / 60, restTimer.remainingSeconds % 60)
+                                        } else "Timer",
+                                        fontFamily = IronMonoFont,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = if (restTimer.active) colors.buttonFg else colors.primaryText
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Workout Day Streak Strip (Crisp Monochrome Momentum Bar)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenStreakModal)
+                            .testTag("training_workout_day_fire_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                IronIcon(
+                                    type = if (streakFrozen) IronIconType.SNOWFLAKE else IronIconType.STREAK_FLAME,
+                                    contentDescription = "Workout Day Streak",
+                                    size = 18.dp,
+                                    tint = colors.primaryText,
+                                    filled = !streakFrozen
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (workoutSession.active) {
+                                        "Workout Day Live • Day $streakDays Fire Streak"
+                                    } else if (streakFrozen) {
+                                        "Day $streakDays Streak Frozen (16h Shield Active)"
+                                    } else {
+                                        "Workout Day • Day $streakDays Fire Streak"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.primaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Text(
-                                text = if (restTimer.active) {
-                                    String.format(Locale.US, "%02d:%02d", restTimer.remainingSeconds / 60, restTimer.remainingSeconds % 60)
-                                } else "Timer",
-                                fontFamily = IronMonoFont,
+                                text = "Consistency >",
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                color = if (restTimer.active) colors.buttonFg else colors.primaryText
+                                color = if (streakFrozen) Color(0xFF0284C7) else MuscleHeatHighOrange
                             )
                         }
                     }
@@ -520,14 +656,11 @@ fun TrainingScreen(
                                                 .padding(10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Image(
-                                                painter = painterResource(id = exerciseDrawableFor(ex.name)),
+                                            ExerciseArtImage(
+                                                exerciseName = ex.name,
                                                 contentDescription = "${ex.name} diagram",
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(52.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                                                modifier = Modifier.size(52.dp),
+                                                cornerRadius = 8.dp
                                             )
                                             Spacer(modifier = Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
@@ -656,14 +789,12 @@ fun TrainingScreen(
                                                     .padding(10.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Image(
-                                                    painter = painterResource(id = exerciseDrawableFor(ex.name)),
+                                                ExerciseArtImage(
+                                                    exerciseName = ex.name,
                                                     contentDescription = ex.name,
-                                                    contentScale = ContentScale.Crop,
+                                                    cornerRadius = 8.dp,
                                                     modifier = Modifier
                                                         .size(44.dp)
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .border(1.dp, colors.border, RoundedCornerShape(8.dp))
                                                         .clickable {
                                                             onOpenExerciseDetail(ex.name, ex.targetWeightKg, ex.sets, ex.reps, ex.restSeconds, false)
                                                         }
@@ -868,14 +999,12 @@ fun TrainingScreen(
                                                 .padding(8.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Image(
-                                                painter = painterResource(id = exerciseDrawableFor(item.name)),
+                                            ExerciseArtImage(
+                                                exerciseName = item.name,
                                                 contentDescription = item.name,
-                                                contentScale = ContentScale.Crop,
+                                                cornerRadius = 8.dp,
                                                 modifier = Modifier
                                                     .size(48.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .border(1.dp, colors.border, RoundedCornerShape(8.dp))
                                                     .clickable {
                                                         onOpenExerciseDetail(
                                                             item.name,
@@ -1028,7 +1157,22 @@ fun TrainingScreen(
                                         testTag = "my_workout_open_ai_plan_button"
                                     )
                                 }
-                            } else if (!workoutSession.active) {
+                            } else if (workoutSession.active) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    IronSecondaryButton(
+                                        text = "+ Library / Add",
+                                        onClick = { onOpenExerciseLibrary(null) },
+                                        modifier = Modifier.weight(1f),
+                                        testTag = "active_add_exercise_library_button"
+                                    )
+                                    IronSecondaryButton(
+                                        text = "Lock Screen",
+                                        onClick = onOpenLockScreen,
+                                        modifier = Modifier.weight(1f),
+                                        testTag = "active_lock_screen_button"
+                                    )
+                                }
+                            } else {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     IronPrimaryButton(
                                         text = "Start Workout",
@@ -1038,11 +1182,17 @@ fun TrainingScreen(
                                             onStartWorkoutSession(activePlan?.focusDay ?: "IRON Training Session")
                                         }
                                     )
+                                    IronSecondaryButton(
+                                        text = "+ Add",
+                                        onClick = { onOpenExerciseLibrary(null) },
+                                        modifier = Modifier.width(86.dp),
+                                        testTag = "my_workout_add_library_button"
+                                    )
                                     if (activePlan != null) {
                                         IronSecondaryButton(
                                             text = "Share",
                                             onClick = { onPublishSplit(activePlan) },
-                                            modifier = Modifier.width(96.dp),
+                                            modifier = Modifier.width(82.dp),
                                             testTag = "my_workout_share_button"
                                         )
                                     }
@@ -1051,14 +1201,53 @@ fun TrainingScreen(
                         }
                     }
 
-                    if (workingExercises.isNotEmpty()) {
+                    if (workingExercises.isNotEmpty() || logs.isNotEmpty()) {
                         item {
-                            AnatomicalMuscleMapCard(
-                                activation = remember(workingExercises.toList()) { musclesForPlan(workingExercises.toList()) },
-                                title = "Today's Target Muscles",
-                                subtitle = activePlan?.focusDay ?: "Active Session",
-                                figureHeight = 162.dp
-                            )
+                            var showWeeklyScienceMap by remember(logs.isNotEmpty()) { mutableStateOf(logs.isNotEmpty()) }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(true to "7-Day Science Volume", false to "Today's Split").forEach { (weekly, label) ->
+                                        val selected = showWeeklyScienceMap == weekly
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (selected) colors.buttonBg else colors.surface,
+                                            border = BorderStroke(1.dp, if (selected) colors.buttonBg else colors.border),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable { showWeeklyScienceMap = weekly }
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (selected) colors.buttonFg else colors.secondaryText,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.padding(vertical = 8.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                val mapActivation = remember(showWeeklyScienceMap, logs, workingExercises.toList()) {
+                                    if (showWeeklyScienceMap) {
+                                        musclesForWeeklyLogs(logs, workingExercises.toList())
+                                    } else {
+                                        musclesForPlan(workingExercises.toList())
+                                    }
+                                }
+                                AnatomicalMuscleMapCard(
+                                    activation = mapActivation,
+                                    title = if (showWeeklyScienceMap) "Science Muscle Volume (7 Days)" else "Today's Target Muscles",
+                                    subtitle = if (showWeeklyScienceMap) {
+                                        "Green (Fresh) → Yellow (MAV) → Red (MRV) → Black (Too Much)"
+                                    } else {
+                                        activePlan?.focusDay ?: "Active Session"
+                                    },
+                                    figureHeight = 162.dp
+                                )
+                            }
                         }
 
                         if (isOrderModified) {
@@ -1312,6 +1501,23 @@ fun TrainingScreen(
                                         Spacer(modifier = Modifier.width(6.dp))
                                     }
 
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = colors.accentTint,
+                                        border = BorderStroke(1.dp, colors.accentBorder),
+                                        modifier = Modifier
+                                            .clickable { onOpenExerciseLibrary(ex.name) }
+                                            .testTag("swap_exercise_${index}")
+                                    ) {
+                                        Text(
+                                            text = "Swap",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.accent,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(6.dp))
                                     IronIcon(IronIconType.ARROW_RIGHT, "Open exercise", size = 15.dp, tint = colors.secondaryText)
                                 }
                             }
@@ -1620,14 +1826,11 @@ private fun ActiveExerciseLogCard(
                 .clickable(onClick = onOpenDetail),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Image(
-                painter = painterResource(id = exerciseDrawableFor(exercise.name)),
+            ExerciseArtImage(
+                exerciseName = exercise.name,
                 contentDescription = "${exercise.name} form visual",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                cornerRadius = 10.dp,
+                modifier = Modifier.size(56.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1734,6 +1937,7 @@ private fun ActiveExerciseLogCard(
 
 private data class EditableSetRow(
     val setNumber: Int,
+    val setType: SetTypeTag = SetTypeTag.NORMAL,
     val previousLabel: String,
     val weightText: String,
     val repsText: String,
@@ -1741,13 +1945,11 @@ private data class EditableSetRow(
 )
 
 /**
- * 3-Stage Exercise Modal matching Screens 10B & 10C (`image_556fed2f.png` & `image_3e3dac0f.png`):
- * - When workout has NOT started (`startInActiveLogMode == false`): Opens directly into **Screen 10C (Progress & Ranks)**:
- *   Strength Growth graph (`+X% • Est. 1RM • N Sessions`), `SET REST TIMER` pills (`1:00 | 1:30 | 2:00 | 3:00 | Custom`),
- *   3-tile Gold/Silver/Bronze `<Exercise> Leaderboard` podium + `#4`/`#5` rows, and AI Form Guide.
- * - When workout IS active (`startInActiveLogMode == true`): Opens directly into **Screen 10B (Set & Weight Log)**:
- *   `MUSCLE IMPACT & ACTIVITY` anatomical card, `SET | PREVIOUS | KG | REPS | [✓]` interactive set table, `+ Add Set`,
- *   and sticky bottom `Rest Timer • 01:30` progress bar with `+15s` / `+30s`!
+ * 3-Stage Exercise Modal matching Screens 12B & 12C:
+ * - Screen 12C (Progress & Ranks before starting): Strength Growth graph, Default Rest presets,
+ *   Per-Exercise Leaderboard Podium, Recent PR History, and Form Guide.
+ * - Screen 12B (Set & Weight Log when active): Tappable Set-Type tags (W/N/D/F), Plate Calculator per side,
+ *   Gold Star PR tags (Weight PR / Rep PR), persistent Exercise Form/Notes field, Swap button, and Rest Timer bar.
  */
 @Composable
 fun ExerciseDetailWindowDialog(
@@ -1772,9 +1974,14 @@ fun ExerciseDetailWindowDialog(
     onLogSet: (exerciseName: String, weightKg: Double, reps: Int, setNum: Int, totalSets: Int, restSec: Int) -> Unit,
     onOpenAthleteProfile: (AthleteProfile) -> Unit,
     onShareLiftMedia: (exerciseName: String, liftDeltaKg: Double) -> Unit,
+    onSwapExercise: (exerciseName: String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val colors = LocalIronColors.current
+    val notePrefs = remember(context) {
+        context.applicationContext.getSharedPreferences("iron_ui_prefs", Context.MODE_PRIVATE)
+    }
     val exerciseKey = remember(exerciseName) { normalizeExerciseKey(exerciseName) }
     val exerciseActivation = remember(exerciseName) { musclesForExercise(exerciseName) }
     var activeLogMode by remember(exerciseName, startInActiveLogMode) {
@@ -1807,13 +2014,20 @@ fun ExerciseDetailWindowDialog(
     val upgradeDeltaKg = (peakWeight - startWeight).coerceAtLeast(0.0)
     val upgradePercent = if (startWeight > 0.0 && upgradeDeltaKg > 0.0) (upgradeDeltaKg / startWeight) * 100.0 else 0.0
 
+    var autoRestEnabled by remember(exerciseName) { mutableStateOf(true) }
     var restSeconds by remember(exerciseName, initialRestSeconds) {
-        mutableIntStateOf(initialRestSeconds.coerceIn(60, 300))
+        mutableIntStateOf(initialRestSeconds.coerceIn(45, 300))
     }
     var showCustomRestRow by remember { mutableStateOf(false) }
     var customRestInput by remember { mutableStateOf(restSeconds.toString()) }
 
-    // Screen 10B Editable Set Table State (Unit-aware KG or LBS)
+    // Screen 12B Persistent Form Notes & Plate Calculator state
+    var exerciseNotes by remember(exerciseKey) {
+        mutableStateOf(notePrefs.getString("exercise_note_$exerciseKey", "").orEmpty())
+    }
+    var showPlateCalc by remember { mutableStateOf(false) }
+
+    // Screen 12B Editable Set Table State (Unit-aware KG or LBS + W/N/D/F Set-Type Tags)
     val setRows = remember(exerciseName, targetSets, unitSystem) {
         val prevLogs = chronological.takeLast(targetSets.coerceAtLeast(4))
         mutableStateListOf<EditableSetRow>().apply {
@@ -1831,6 +2045,7 @@ fun ExerciseDetailWindowDialog(
                 add(
                     EditableSetRow(
                         setNumber = i,
+                        setType = if (i == 1 && count >= 4) SetTypeTag.WARMUP else SetTypeTag.NORMAL,
                         previousLabel = prevLabel,
                         weightText = String.format(Locale.US, "%.0f", defWDisplay),
                         repsText = defR.toString(),
@@ -1839,6 +2054,13 @@ fun ExerciseDetailWindowDialog(
                 )
             }
         }
+    }
+
+    val nextPendingSet = setRows.firstOrNull { !it.completed } ?: setRows.lastOrNull()
+    val nextSetReps = nextPendingSet?.repsText?.toIntOrNull() ?: targetReps
+    val nextSetType = nextPendingSet?.setType ?: SetTypeTag.NORMAL
+    val (scienceAutoRestSeconds, scienceAutoRestReason) = remember(exerciseName, nextSetReps, nextSetType) {
+        calculateScienceRest(exerciseName, nextSetReps, nextSetType)
     }
 
     // Per-Exercise Leaderboard (ranked by lift upgrade or overall strength)
@@ -1921,10 +2143,29 @@ fun ExerciseDetailWindowDialog(
                                 }
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = colors.accentTint,
+                                border = BorderStroke(1.dp, colors.accentBorder),
+                                modifier = Modifier
+                                    .clickable {
+                                        onDismiss()
+                                        onSwapExercise(exerciseName)
+                                    }
+                                    .testTag("modal_swap_exercise_button")
+                            ) {
+                                Text(
+                                    text = "Swap",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.accent,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                )
+                            }
                             IconButton(
                                 onClick = { activeLogMode = false },
-                                modifier = Modifier.size(38.dp)
+                                modifier = Modifier.size(36.dp)
                             ) {
                                 IronIcon(IronIconType.TREND_UP, "View Progress & Ranks", size = 18.dp, tint = colors.primaryText)
                             }
@@ -1990,7 +2231,7 @@ fun ExerciseDetailWindowDialog(
                             figureHeight = 166.dp
                         )
 
-                        // SET | PREVIOUS | KG/LBS | REPS | [✓] Table Card
+                        // SET (W/N/D/F) | PREVIOUS | KG/LBS | REPS | [✓] Table Card (Screen 12B)
                         IronCard(contentPadding = PaddingValues(14.dp)) {
                             Row(
                                 modifier = Modifier
@@ -1998,11 +2239,11 @@ fun ExerciseDetailWindowDialog(
                                     .padding(bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("SET", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText, modifier = Modifier.width(34.dp))
-                                Text("PREVIOUS", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText, modifier = Modifier.weight(1.25f))
-                                Text(weightUnitHeader(unitSystem), style = MaterialTheme.typography.labelSmall, color = colors.secondaryText, textAlign = TextAlign.Center, modifier = Modifier.width(64.dp))
+                                Text("TYPE", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText, modifier = Modifier.width(42.dp))
+                                Text("PREVIOUS", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText, modifier = Modifier.weight(1.2f))
+                                Text(weightUnitHeader(unitSystem), style = MaterialTheme.typography.labelSmall, color = colors.secondaryText, textAlign = TextAlign.Center, modifier = Modifier.width(62.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("REPS", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText, textAlign = TextAlign.Center, modifier = Modifier.width(56.dp))
+                                Text("REPS", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText, textAlign = TextAlign.Center, modifier = Modifier.width(52.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("[✓]", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText, textAlign = TextAlign.Center, modifier = Modifier.width(36.dp))
                             }
@@ -2011,108 +2252,426 @@ fun ExerciseDetailWindowDialog(
 
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 setRows.forEachIndexed { idx, row ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "${row.setNumber}",
-                                            fontFamily = IronMonoFont,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
-                                            color = colors.primaryText,
-                                            modifier = Modifier.width(34.dp)
-                                        )
-                                        Text(
-                                            text = row.previousLabel,
-                                            fontFamily = IronMonoFont,
-                                            fontSize = 11.sp,
-                                            color = colors.secondaryText,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1.25f)
-                                        )
-                                        CompactNumericCell(
-                                            value = row.weightText,
-                                            isDecimal = true,
-                                            onValueChange = { updated ->
-                                                setRows[idx] = row.copy(weightText = updated)
-                                            },
-                                            modifier = Modifier.width(64.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        CompactNumericCell(
-                                            value = row.repsText,
-                                            isDecimal = false,
-                                            onValueChange = { updated ->
-                                                setRows[idx] = row.copy(repsText = updated)
-                                            },
-                                            modifier = Modifier.width(56.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(if (row.completed) IronGold else colors.surfaceElevated)
-                                                .border(
-                                                    1.dp,
-                                                    if (row.completed) IronGold else colors.border,
-                                                    RoundedCornerShape(8.dp)
+                                    val enteredWDisplay = row.weightText.toDoubleOrNull() ?: 0.0
+                                    val enteredWKg = displayWeightToKg(enteredWDisplay, unitSystem)
+                                    val enteredReps = row.repsText.toIntOrNull() ?: 0
+                                    val predictedPr = if (enteredWKg > 0.0 && enteredReps > 0 && row.setType != SetTypeTag.WARMUP) {
+                                        evaluateSetPr(exerciseName, enteredWKg, enteredReps, matchingLogs)
+                                    } else PrType.NONE
+
+                                    val tagBg = when (row.setType) {
+                                        SetTypeTag.WARMUP -> colors.surfaceSubtle
+                                        SetTypeTag.NORMAL -> colors.surface
+                                        SetTypeTag.DROP -> colors.surfaceElevated
+                                        SetTypeTag.SUPERSET -> colors.surfaceElevated
+                                        SetTypeTag.FAILURE -> colors.buttonBg
+                                    }
+                                    val tagFg = when (row.setType) {
+                                        SetTypeTag.WARMUP -> colors.secondaryText
+                                        SetTypeTag.NORMAL -> colors.primaryText
+                                        SetTypeTag.DROP -> colors.primaryText
+                                        SetTypeTag.SUPERSET -> colors.primaryText
+                                        SetTypeTag.FAILURE -> colors.buttonFg
+                                    }
+
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            // Tappable Set-Type Tag (W / N / D / F)
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = tagBg,
+                                                border = BorderStroke(1.dp, tagFg.copy(alpha = 0.45f)),
+                                                modifier = Modifier
+                                                    .width(36.dp)
+                                                    .height(34.dp)
+                                                    .clickable {
+                                                        setRows[idx] = row.copy(setType = row.setType.next())
+                                                    }
+                                                    .testTag("set_type_tag_${row.setNumber}")
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = row.setType.code,
+                                                        fontFamily = IronMonoFont,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 13.sp,
+                                                        color = tagFg
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Column(modifier = Modifier.weight(1.2f)) {
+                                                Text(
+                                                    text = row.previousLabel,
+                                                    fontFamily = IronMonoFont,
+                                                    fontSize = 11.sp,
+                                                    color = colors.secondaryText,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
-                                                .clickable {
-                                                    val wDisplay = row.weightText.toDoubleOrNull() ?: kgToDisplayWeight(initialWeightKg, unitSystem)
-                                                    val wKg = displayWeightToKg(wDisplay, unitSystem)
-                                                    val r = (row.repsText.toIntOrNull() ?: targetReps).coerceIn(1, 200)
-                                                    if (!row.completed) {
-                                                        setRows[idx] = row.copy(completed = true)
-                                                        onLogSet(exerciseName, wKg, r, row.setNumber, setRows.size, restSeconds)
-                                                    } else {
-                                                        setRows[idx] = row.copy(completed = false)
+                                                if (predictedPr != PrType.NONE) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        IronIcon(IronIconType.STAR_PR, "PR Tag", size = 11.dp, tint = IronGold, filled = true)
+                                                        Spacer(modifier = Modifier.width(3.dp))
+                                                        Text(
+                                                            text = if (predictedPr == PrType.WEIGHT_PR) "Weight PR" else "Rep PR",
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = colors.goldDeep
+                                                        )
                                                     }
                                                 }
-                                                .testTag("set_check_${row.setNumber}"),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (row.completed) {
-                                                IronIcon(IronIconType.CHECK, "Set ${row.setNumber} complete", size = 17.dp, tint = IronJetBlack)
+                                            }
+                                            CompactNumericCell(
+                                                value = row.weightText,
+                                                isDecimal = true,
+                                                onValueChange = { updated ->
+                                                    setRows[idx] = row.copy(weightText = updated)
+                                                },
+                                                modifier = Modifier.width(62.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            CompactNumericCell(
+                                                value = row.repsText,
+                                                isDecimal = false,
+                                                onValueChange = { updated ->
+                                                    setRows[idx] = row.copy(repsText = updated)
+                                                },
+                                                modifier = Modifier.width(52.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(if (row.completed) colors.buttonBg else colors.surfaceElevated)
+                                                    .border(
+                                                        1.dp,
+                                                        if (row.completed) colors.buttonBg else colors.border,
+                                                        RoundedCornerShape(8.dp)
+                                                    )
+                                                    .clickable {
+                                                        val wDisplay = row.weightText.toDoubleOrNull() ?: kgToDisplayWeight(initialWeightKg, unitSystem)
+                                                        val wKg = displayWeightToKg(wDisplay, unitSystem)
+                                                        val r = (row.repsText.toIntOrNull() ?: targetReps).coerceIn(1, 200)
+                                                        if (!row.completed) {
+                                                            setRows[idx] = row.copy(completed = true)
+                                                            val effectiveRest = if (autoRestEnabled) {
+                                                                calculateScienceRest(exerciseName, r, row.setType).first
+                                                            } else {
+                                                                restSeconds
+                                                            }
+                                                            onLogSet(exerciseName, wKg, r, row.setNumber, setRows.size, effectiveRest, row.setType.name)
+                                                        } else {
+                                                            setRows[idx] = row.copy(completed = false)
+                                                        }
+                                                    }
+                                                    .testTag("set_check_${row.setNumber}"),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (row.completed) {
+                                                    IronIcon(IronIconType.CHECK, "Set ${row.setNumber} complete", size = 17.dp, tint = colors.buttonFg)
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Tap set tag to cycle: W (Warm-up) • N (Normal) • D (Dropset) • SS (Superset) • F (Failure)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                color = colors.subtleText
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = colors.surfaceElevated,
+                                    border = BorderStroke(1.dp, colors.border),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            val last = setRows.lastOrNull()
+                                            val prevWeight = last?.weightText?.toDoubleOrNull() ?: kgToDisplayWeight(initialWeightKg, unitSystem)
+                                            val dropWeight = (prevWeight * 0.75).coerceAtLeast(5.0)
+                                            setRows.add(
+                                                EditableSetRow(
+                                                    setNumber = setRows.size + 1,
+                                                    setType = SetTypeTag.DROP,
+                                                    previousLabel = "Dropset (-25% load)",
+                                                    weightText = String.format(Locale.US, "%.0f", dropWeight),
+                                                    repsText = ((last?.repsText?.toIntOrNull() ?: targetReps) + 2).toString(),
+                                                    completed = false
+                                                )
+                                            )
+                                        }
+                                        .testTag("add_dropset_button")
+                                ) {
+                                    Text(
+                                        text = "+ Dropset (D)",
+                                        fontFamily = IronMonoFont,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.primaryText,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = colors.surfaceElevated,
+                                    border = BorderStroke(1.dp, colors.border),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            val last = setRows.lastOrNull()
+                                            setRows.add(
+                                                EditableSetRow(
+                                                    setNumber = setRows.size + 1,
+                                                    setType = SetTypeTag.SUPERSET,
+                                                    previousLabel = "Superset pair (30s swap)",
+                                                    weightText = last?.weightText ?: String.format(Locale.US, "%.0f", kgToDisplayWeight(initialWeightKg, unitSystem)),
+                                                    repsText = last?.repsText ?: targetReps.toString(),
+                                                    completed = false
+                                                )
+                                            )
+                                        }
+                                        .testTag("add_superset_button")
+                                ) {
+                                    Text(
+                                        text = "+ Superset (SS)",
+                                        fontFamily = IronMonoFont,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.primaryText,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = colors.surfaceElevated,
-                                border = BorderStroke(1.dp, colors.border),
+                                border = BorderStroke(1.dp, if (autoRestEnabled) colors.primaryText else colors.border),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
-                                        val last = setRows.lastOrNull()
-                                        setRows.add(
-                                            EditableSetRow(
-                                                setNumber = setRows.size + 1,
-                                                previousLabel = last?.previousLabel ?: "${formatWeight(initialWeightKg, unitSystem, decimals = 0)} × $targetReps",
-                                                weightText = last?.weightText ?: String.format(Locale.US, "%.0f", kgToDisplayWeight(initialWeightKg, unitSystem)),
-                                                repsText = last?.repsText ?: targetReps.toString(),
-                                                completed = false
-                                            )
-                                        )
-                                    }
-                                    .testTag("add_set_button")
+                                    .clickable { autoRestEnabled = !autoRestEnabled }
+                                    .testTag("active_log_auto_rest_toggle")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(vertical = 11.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    IronIcon(IronIconType.PLUS, "Add set", size = 15.dp, tint = colors.primaryText)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Add Set", style = MaterialTheme.typography.labelLarge, color = colors.primaryText)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        IronIcon(IronIconType.REST_TIMER, "Auto rest timer", size = 16.dp, tint = colors.primaryText)
+                                        Column {
+                                            Text(
+                                                text = if (autoRestEnabled) {
+                                                    "Auto Rest (Science): ${formatStopwatchMmSs(scienceAutoRestSeconds)}"
+                                                } else {
+                                                    "Manual Rest: ${formatStopwatchMmSs(restSeconds)}"
+                                                },
+                                                fontFamily = IronMonoFont,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 11.sp,
+                                                color = colors.primaryText
+                                            )
+                                            Text(
+                                                text = if (autoRestEnabled) scienceAutoRestReason else "Tap to re-enable automatic science rest",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontSize = 10.sp,
+                                                color = colors.secondaryText
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (autoRestEnabled) colors.buttonBg else colors.surfaceSubtle
+                                    ) {
+                                        Text(
+                                            text = if (autoRestEnabled) "AUTO" else "MANUAL",
+                                            fontFamily = IronMonoFont,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (autoRestEnabled) colors.buttonFg else colors.secondaryText,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                        )
+                                    }
                                 }
                             }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = colors.surfaceElevated,
+                                    border = BorderStroke(1.dp, colors.border),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            val last = setRows.lastOrNull()
+                                            setRows.add(
+                                                EditableSetRow(
+                                                    setNumber = setRows.size + 1,
+                                                    setType = SetTypeTag.NORMAL,
+                                                    previousLabel = last?.previousLabel ?: "${formatWeight(initialWeightKg, unitSystem, decimals = 0)} × $targetReps",
+                                                    weightText = last?.weightText ?: String.format(Locale.US, "%.0f", kgToDisplayWeight(initialWeightKg, unitSystem)),
+                                                    repsText = last?.repsText ?: targetReps.toString(),
+                                                    completed = false
+                                                )
+                                            )
+                                        }
+                                        .testTag("add_set_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(vertical = 11.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        IronIcon(IronIconType.PLUS, "Add set", size = 15.dp, tint = colors.primaryText)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Add Set", style = MaterialTheme.typography.labelLarge, color = colors.primaryText)
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (showPlateCalc) colors.accentTint else colors.surfaceElevated,
+                                    border = BorderStroke(1.dp, if (showPlateCalc) colors.accent else colors.border),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { showPlateCalc = !showPlateCalc }
+                                        .testTag("plate_calculator_toggle_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(vertical = 11.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        IronIcon(IronIconType.DUMBBELL, "Plate Calculator", size = 15.dp, tint = if (showPlateCalc) colors.accent else colors.primaryText)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Plates / Side",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (showPlateCalc) colors.accent else colors.primaryText
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Expandable Plate Calculator Breakdown Per Side (Screen 12B)
+                        if (showPlateCalc) {
+                            val activeRow = setRows.firstOrNull { !it.completed } ?: setRows.lastOrNull()
+                            val activeWDisplay = activeRow?.weightText?.toDoubleOrNull() ?: kgToDisplayWeight(initialWeightKg, unitSystem)
+                            val activeWKg = displayWeightToKg(activeWDisplay, unitSystem)
+                            val breakdown = remember(activeWKg, unitSystem) {
+                                calculatePlatesPerSide(activeWKg, unitSystem)
+                            }
+                            IronCard(
+                                containerColor = colors.accentTint.copy(alpha = 0.45f),
+                                borderColor = colors.accentBorder
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Plate Calculator (Per Side)", style = MaterialTheme.typography.titleSmall, color = colors.primaryText)
+                                    Text(
+                                        text = "Bar: ${breakdown.barWeight.toInt()} ${breakdown.unitLabel}",
+                                        fontFamily = IronMonoFont,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.accent
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                if (breakdown.platesPerSide.isEmpty()) {
+                                    Text(
+                                        text = "Empty Olympic bar (${breakdown.barWeight.toInt()} ${breakdown.unitLabel}) — no extra plates needed.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.secondaryText
+                                    )
+                                } else {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        breakdown.platesPerSide.forEach { pc ->
+                                            val label = if (pc.plateWeight % 1.0 == 0.0) {
+                                                "${pc.plateWeight.toInt()}${breakdown.unitLabel}"
+                                            } else {
+                                                "${pc.plateWeight}${breakdown.unitLabel}"
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = colors.buttonBg,
+                                                modifier = Modifier.height((36 + (pc.plateWeight.toFloat() / 25f * 18f)).coerceIn(36f, 54f).dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = "${pc.countPerSide}× $label",
+                                                        fontFamily = IronMonoFont,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 12.sp,
+                                                        color = colors.buttonFg
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = "Loaded Total: ${breakdown.achievedTotal} ${breakdown.unitLabel} (both sides + bar)" +
+                                            if (breakdown.remainder > 0.0) " • Δ ${breakdown.remainder} ${breakdown.unitLabel}" else "",
+                                        fontFamily = IronMonoFont,
+                                        fontSize = 11.sp,
+                                        color = colors.secondaryText
+                                    )
+                                }
+                            }
+                        }
+
+                        // Persistent Exercise Form / Notes Field (Screen 12B)
+                        IronCard(contentPadding = PaddingValues(14.dp)) {
+                            Text("Exercise Form & Cue Notes", style = MaterialTheme.typography.titleSmall, color = colors.primaryText)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            OutlinedTextField(
+                                value = exerciseNotes,
+                                onValueChange = { updated ->
+                                    val clean = updated.take(220)
+                                    exerciseNotes = clean
+                                    notePrefs.edit().putString("exercise_note_$exerciseKey", clean).apply()
+                                },
+                                placeholder = { Text("e.g. Seat pin #4, retract shoulder blades, 2s pause on chest...") },
+                                maxLines = 3,
+                                colors = ironTextFieldColors(),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("exercise_form_notes_input")
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -2233,26 +2792,40 @@ fun ExerciseDetailWindowDialog(
                             }
                         }
 
-                        // 2. SET REST TIMER Card (1:00 | 1:30 | 2:00 | 3:00 | Custom)
+                        // 2. SET REST TIMER Card (Auto Science | 1:00 | 1:30 | 2:00 | 3:00 | Custom)
                         IronCard(contentPadding = PaddingValues(16.dp)) {
                             Text(
-                                text = "SET REST TIMER",
+                                text = "SCIENCE REST TIMER",
                                 style = MaterialTheme.typography.labelSmall,
                                 letterSpacing = 0.8.sp,
                                 color = colors.secondaryText
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                IronIcon(IronIconType.TIMER, "Default rest", size = 16.dp, tint = colors.primaryText)
+                                IronIcon(IronIconType.REST_TIMER, "Rest timer", size = 16.dp, tint = colors.primaryText)
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Default Rest: ${formatStopwatchMmSs(restSeconds)}",
+                                    text = if (autoRestEnabled) {
+                                        "Auto (Science): ${formatStopwatchMmSs(scienceAutoRestSeconds)}"
+                                    } else {
+                                        "Manual Rest: ${formatStopwatchMmSs(restSeconds)}"
+                                    },
                                     fontFamily = IronMonoFont,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp,
                                     color = colors.primaryText
                                 )
                             }
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = if (autoRestEnabled) {
+                                    "$scienceAutoRestReason • adjusts per set type & reps"
+                                } else {
+                                    "Fixed timer override active • tap Auto for science-based rest"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.secondaryText
+                            )
                             Spacer(modifier = Modifier.height(10.dp))
                             Row(
                                 modifier = Modifier
@@ -2260,14 +2833,40 @@ fun ExerciseDetailWindowDialog(
                                     .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = if (autoRestEnabled && !showCustomRestRow) colors.buttonBg else colors.surfaceElevated,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (autoRestEnabled && !showCustomRestRow) colors.buttonBg else colors.border
+                                    ),
+                                    modifier = Modifier
+                                        .clickable {
+                                            showCustomRestRow = false
+                                            autoRestEnabled = true
+                                            restSeconds = scienceAutoRestSeconds
+                                            onSetDefaultRest(exerciseName, scienceAutoRestSeconds)
+                                        }
+                                        .testTag("rest_timer_auto_science_chip")
+                                ) {
+                                    Text(
+                                        text = "Auto (${formatStopwatchMmSs(scienceAutoRestSeconds)})",
+                                        fontFamily = IronMonoFont,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = if (autoRestEnabled && !showCustomRestRow) colors.buttonFg else colors.primaryText,
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                                    )
+                                }
                                 listOf(60 to "1:00", 90 to "1:30", 120 to "2:00", 180 to "3:00").forEach { (sec, label) ->
-                                    val selected = restSeconds == sec && !showCustomRestRow
+                                    val selected = !autoRestEnabled && restSeconds == sec && !showCustomRestRow
                                     Surface(
                                         shape = RoundedCornerShape(20.dp),
                                         color = if (selected) colors.buttonBg else colors.surfaceElevated,
                                         border = BorderStroke(1.dp, if (selected) colors.buttonBg else colors.border),
                                         modifier = Modifier.clickable {
                                             showCustomRestRow = false
+                                            autoRestEnabled = false
                                             restSeconds = sec
                                             onSetDefaultRest(exerciseName, sec)
                                         }
@@ -2318,6 +2917,7 @@ fun ExerciseDetailWindowDialog(
                                             .height(52.dp)
                                             .clickable {
                                                 val sec = (customRestInput.toIntOrNull() ?: 90).coerceIn(30, 300)
+                                                autoRestEnabled = false
                                                 restSeconds = sec
                                                 showCustomRestRow = false
                                                 onSetDefaultRest(exerciseName, sec)
@@ -2449,6 +3049,68 @@ fun ExerciseDetailWindowDialog(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.secondaryText
                                 )
+                            }
+                        }
+
+                        // 3B. RECENT PR HISTORY Card (Screen 12C)
+                        val prHistory = remember(matchingLogs) {
+                            matchingLogs.filter { it.prType != PrType.NONE.name }.take(6)
+                        }
+                        IronCard(contentPadding = PaddingValues(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IronIcon(IronIconType.STAR_PR, "Recent PRs", size = 18.dp, tint = IronGold, filled = true)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Recent PR History", style = MaterialTheme.typography.titleMedium, color = colors.primaryText)
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            if (prHistory.isEmpty()) {
+                                Text(
+                                    text = "No PR records yet for $exerciseName. Hit a new weight or rep best to record your first Gold Star PR.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.secondaryText
+                                )
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    prHistory.forEach { pr ->
+                                        val dLabel = pr.createdAt?.toDate()?.let { dateFmt.format(it) } ?: "Recent"
+                                        val est1 = estimateOneRepMaxKg(pr.weightKg, pr.reps)
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = colors.goldTint,
+                                            border = BorderStroke(1.dp, colors.goldBorder),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column {
+                                                    Text(
+                                                        text = "${formatWeight(pr.weightKg, unitSystem)} × ${pr.reps} reps",
+                                                        fontFamily = IronMonoFont,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 13.sp,
+                                                        color = colors.primaryText
+                                                    )
+                                                    Text(
+                                                        text = "$dLabel • Est. 1RM ${formatWeight(est1, unitSystem)}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = colors.secondaryText
+                                                    )
+                                                }
+                                                IronBadge(
+                                                    text = if (pr.prType == PrType.WEIGHT_PR.name) "Weight PR ★" else "Rep PR ★",
+                                                    containerColor = colors.buttonBg,
+                                                    contentColor = IronGold,
+                                                    borderColor = colors.buttonBg
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -2644,9 +3306,12 @@ private fun StatMiniColumn(label: String, value: String) {
 @Composable
 fun PrecisionRestTimerOverlay(
     state: RestTimerState,
+    workoutSession: ActiveWorkoutSessionState = ActiveWorkoutSessionState(),
     onAdjustSeconds: (Int) -> Unit,
     onTogglePause: () -> Unit,
     onSkip: () -> Unit,
+    onTogglePauseWorkout: () -> Unit = {},
+    onFinishWorkout: () -> Unit = {},
     onToggleLockScreenPreview: (Boolean) -> Unit,
     onClose: () -> Unit
 ) {
@@ -2806,6 +3471,50 @@ fun PrecisionRestTimerOverlay(
                             LockQuickChip("+15s", Modifier.weight(1f)) { onAdjustSeconds(15) }
                             LockQuickChip("Skip", Modifier.weight(1f), highlighted = true) { onSkip() }
                         }
+
+                        // Screen 11: Active Workout Elapsed Timer + Quick Pause / Finish Controls
+                        if (workoutSession.active) {
+                            HorizontalDivider(color = IronWhite.copy(alpha = 0.14f))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = workoutSession.planTitle.ifBlank { "Active Session" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = IronWhite.copy(alpha = 0.72f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Session ${formatStopwatchHms(workoutSession.elapsedSeconds)}" +
+                                            if (workoutSession.paused) " • PAUSED" else "",
+                                        fontFamily = IronMonoFont,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        color = IronWhite
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    LockQuickChip(
+                                        label = if (workoutSession.paused) "Resume" else "Pause",
+                                        modifier = Modifier.width(78.dp),
+                                        onClick = onTogglePauseWorkout
+                                    )
+                                    LockQuickChip(
+                                        label = "Finish",
+                                        modifier = Modifier.width(76.dp),
+                                        highlighted = true,
+                                        onClick = {
+                                            onFinishWorkout()
+                                            onClose()
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2962,6 +3671,7 @@ private fun LockQuickChip(
 fun PrMilestoneCelebrationDialog(
     celebration: PrMilestoneCelebration,
     onShareToArena: () -> Unit,
+    onOpenPrMilestones: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     Box(
@@ -3036,9 +3746,30 @@ fun PrMilestoneCelebrationDialog(
                         )
                     }
                 }
+                if (onOpenPrMilestones != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = IronWhite.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, IronWhite.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clickable(onClick = onOpenPrMilestones)
+                            .testTag("pr_open_milestones_hall_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "View PR Trophy Milestones",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = IronWhite
+                            )
+                        }
+                    }
+                }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = IronWhite.copy(alpha = 0.1f),
+                    color = IronWhite.copy(alpha = 0.08f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)

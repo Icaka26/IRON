@@ -90,6 +90,17 @@ import com.example.ui.components.IronPrimaryButton
 import com.example.ui.components.IronSecondaryButton
 import com.example.ui.components.IronSegmentedControl
 import com.example.ui.components.WeightTrendGraph
+import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.FoodBerryRose
+import com.example.ui.theme.FoodBerryRoseBg
+import com.example.ui.theme.FoodGrainGold
+import com.example.ui.theme.FoodGrainGoldBg
+import com.example.ui.theme.FoodLeafGreen
+import com.example.ui.theme.FoodLeafGreenBg
+import com.example.ui.theme.FoodOceanTeal
+import com.example.ui.theme.FoodOceanTealBg
+import com.example.ui.theme.FoodProteinTerracotta
+import com.example.ui.theme.FoodProteinTerracottaBg
 import com.example.ui.theme.IronGold
 import com.example.ui.theme.IronJetBlack
 import com.example.ui.theme.IronMonoFont
@@ -101,6 +112,39 @@ import java.io.File
 import java.util.Locale
 
 private val MEAL_SLOT_OPTIONS = listOf("Breakfast", "Lunch", "Pre-Workout", "Post-Workout", "Dinner", "Snack")
+
+private data class NaturalFoodPalette(
+    val accent: Color,
+    val bg: Color,
+    val border: Color,
+    val tag: String
+)
+
+private fun naturalMealPalette(meal: MealItem, isDark: Boolean): NaturalFoodPalette {
+    val combined = "${meal.mealSlot} ${meal.title} ${meal.description}".lowercase(Locale.US)
+    val label = when {
+        combined.contains("salmon") || combined.contains("tuna") || combined.contains("fish") ||
+            combined.contains("shrimp") || combined.contains("cod") || combined.contains("drink") ->
+            "Omega & Fresh"
+        combined.contains("salad") || combined.contains("avocado") || combined.contains("spinach") ||
+            combined.contains("broccoli") || combined.contains("greens") || combined.contains("veggie") ->
+            "Whole Greens"
+        combined.contains("berry") || combined.contains("yogurt") || combined.contains("smoothie") ||
+            combined.contains("fruit") || combined.contains("snack") ->
+            "Fresh Fruit"
+        combined.contains("oat") || combined.contains("breakfast") || combined.contains("pancake") ||
+            combined.contains("toast") || combined.contains("rice") || combined.contains("pasta") ->
+            "Complex Fuel"
+        else ->
+            "Lean Protein"
+    }
+    return NaturalFoodPalette(
+        accent = if (isDark) Color(0xFFE4E4E7) else Color(0xFF18181B),
+        bg = if (isDark) Color(0xFF1E1E24) else Color(0xFFF4F4F5),
+        border = if (isDark) Color(0xFF3A3A44) else Color(0xFFDFDFE4),
+        tag = label
+    )
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -266,88 +310,84 @@ fun NutritionAndProgressScreen(
             }
 
             if (subTab == 0) {
-                // Daily Target + Allergy Banner + AI or Custom Meal buttons
+                val eatenCalories = remember(meals) { meals.filter { it.eaten }.sumOf { it.calories } }
+                val eatenProtein = remember(meals) { meals.filter { it.eaten }.sumOf { it.proteinG } }
+                val eatenCarbs = remember(meals) { meals.filter { it.eaten }.sumOf { it.carbsG } }
+                val eatenFats = remember(meals) { meals.filter { it.eaten }.sumOf { it.fatsG } }
+                val calProgress = if (profile.dailyCalories > 0) (eatenCalories.toFloat() / profile.dailyCalories.toFloat()).coerceIn(0f, 1f) else 0f
+
+                // Clean Scannable Fuel Summary Card
                 item {
                     IronCard {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.Bottom
                         ) {
                             Column {
-                                Text("Daily Macro Target", style = MaterialTheme.typography.titleMedium, color = colors.primaryText)
                                 Text(
-                                    text = GoalPhase.fromRaw(profile.goalPhase).title,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = GoalPhase.fromRaw(profile.goalPhase).title.uppercase(Locale.US),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    letterSpacing = 1.sp,
                                     color = colors.secondaryText
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = "${String.format(Locale.US, "%,d", eatenCalories)} / ${String.format(Locale.US, "%,d", profile.dailyCalories)}",
+                                    fontFamily = IronMonoFont,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 24.sp,
+                                    color = colors.primaryText
                                 )
                             }
                             Text(
-                                text = "${String.format(Locale.US, "%,d", profile.dailyCalories)} kcal",
-                                fontFamily = IronMonoFont,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp,
-                                color = colors.primaryText
+                                text = "kcal eaten",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.secondaryText
                             )
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
+                        LinearProgressIndicator(
+                            progress = { calProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape),
+                            color = colors.primaryText,
+                            trackColor = colors.border
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            MacroPillStat("Protein", "${profile.proteinTargetG}g", Modifier.weight(1f))
-                            MacroPillStat("Carbs", "${profile.carbsTargetG}g", Modifier.weight(1f))
-                            MacroPillStat("Fats", "${profile.fatsTargetG}g", Modifier.weight(1f))
+                            MacroPillStat("Protein", "${eatenProtein}/${profile.proteinTargetG}g", Modifier.weight(1f))
+                            MacroPillStat("Carbs", "${eatenCarbs}/${profile.carbsTargetG}g", Modifier.weight(1f))
+                            MacroPillStat("Fats", "${eatenFats}/${profile.fatsTargetG}g", Modifier.weight(1f))
                         }
 
                         if (profile.allergies.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Surface(
-                                color = colors.allergyBg,
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, colors.allergyBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    IronIcon(
-                                        type = IronIconType.WARNING,
-                                        contentDescription = "Allergy guard active",
-                                        tint = colors.allergyRed,
-                                        size = 18.dp
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Strictly excluding: ${profile.allergies.joinToString(", ")}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.allergyRed
-                                    )
-                                }
-                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Allergy guard: excluding ${profile.allergies.joinToString(", ")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.secondaryText
+                            )
+                        }
+
+                        if (aiMealState is AiTaskState.Error) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = aiMealState.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.allergyRed
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
-
-                        if (aiMealState is AiTaskState.Error) {
-                            Surface(
-                                color = colors.allergyBg,
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, colors.allergyBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = aiMealState.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.allergyRed,
-                                    modifier = Modifier.padding(10.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                        }
 
                         IronPrimaryButton(
                             text = if (aiMealState is AiTaskState.Loading) aiMealState.label else "Generate AI Meal Plan",
@@ -373,12 +413,12 @@ fun NutritionAndProgressScreen(
                     }
                 }
 
-                // Meal Cards (AI & Custom — with natural food waterMl badge!)
+                // Clean Scannable Meal Cards
                 if (meals.isEmpty()) {
                     item {
                         IronCard(containerColor = colors.surfaceElevated) {
                             Text(
-                                text = "Tap \"Generate AI Meal Plan\" for allergy-safe daily meals or build your own with \"+ Custom Meal\". Marking any meal eaten automatically adds its water content to your daily hydration!",
+                                text = "Generate your daily meal plan or tap \"+ Custom Meal\" to start tracking calories, macros, and water.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.secondaryText
                             )
@@ -387,114 +427,97 @@ fun NutritionAndProgressScreen(
                 } else {
                     items(meals, key = { it.id }) { meal ->
                         val isSwapping = swappingMealId == meal.id
+                        val isDrink = meal.mealSlot.equals("Drink", ignoreCase = true)
                         IronCard(
                             onClick = { selectedMealDetail = meal },
-                            containerColor = if (meal.eaten) colors.surfaceElevated else colors.surface
+                            containerColor = if (meal.eaten) colors.surfaceElevated else colors.surface,
+                            borderColor = if (meal.eaten) colors.primaryText.copy(alpha = 0.25f) else colors.border,
+                            contentPadding = PaddingValues(14.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Top
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                // Clean Eaten Checkbox on the left for instant scan & 1-tap log
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clickable { onToggleMealEaten(meal) }
+                                        .testTag("meal_eaten_${meal.id}"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(if (meal.eaten) colors.buttonBg else colors.surfaceElevated)
+                                            .border(1.5.dp, if (meal.eaten) colors.buttonBg else colors.border, CircleShape),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        IronBadge(text = meal.mealSlot)
-                                        if (meal.isCustom) {
-                                            IronBadge(
-                                                text = "Custom",
-                                                containerColor = colors.goldTint,
-                                                contentColor = colors.goldDeep,
-                                                borderColor = colors.goldBorder
-                                            )
-                                        }
-                                        if (meal.waterMl > 0 && !meal.mealSlot.equals("Drink", ignoreCase = true)) {
-                                            IronBadge(text = "+${meal.waterMl}ml H2O")
+                                        if (meal.eaten) {
+                                            IronIcon(IronIconType.CHECK, "Meal eaten", size = 14.dp, tint = colors.buttonFg)
                                         }
                                     }
-                                    Spacer(modifier = Modifier.height(8.dp))
+                                }
+
+                                Spacer(modifier = Modifier.width(6.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = buildString {
+                                            append(meal.mealSlot.uppercase(Locale.US))
+                                            if (meal.isCustom) append(" • CUSTOM")
+                                            if (meal.waterMl > 0 && !isDrink) append(" • +${meal.waterMl}ml")
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp,
+                                        letterSpacing = 0.7.sp,
+                                        color = colors.secondaryText
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = meal.title,
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = colors.primaryText
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (meal.eaten) colors.secondaryText else colors.primaryText,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = "${meal.calories} kcal • ${meal.proteinG}g P • ${meal.carbsG}g C • ${meal.fatsG}g F",
+                                        text = "${meal.calories} kcal  ·  ${meal.proteinG}P  ${meal.carbsG}C  ${meal.fatsG}F",
                                         fontFamily = IronMonoFont,
                                         fontSize = 12.sp,
-                                        color = colors.secondaryText
+                                        fontWeight = FontWeight.Medium,
+                                        color = colors.primaryText
                                     )
                                 }
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(
-                                        onClick = { onToggleMealEaten(meal) },
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .testTag("meal_eaten_${meal.id}")
-                                    ) {
-                                        Box(
+                                    if (!isDrink) {
+                                        IconButton(
+                                            onClick = { if (!isSwapping) onSwapMeal(meal) },
                                             modifier = Modifier
-                                                .size(28.dp)
-                                                .clip(CircleShape)
-                                                .background(if (meal.eaten) colors.buttonBg else colors.surfaceElevated)
-                                                .border(1.dp, if (meal.eaten) colors.buttonBg else colors.border, CircleShape),
-                                            contentAlignment = Alignment.Center
+                                                .size(40.dp)
+                                                .testTag("swap_meal_${meal.id}")
                                         ) {
-                                            if (meal.eaten) {
-                                                IronIcon(IronIconType.CHECK, "Meal eaten", size = 15.dp, tint = colors.buttonFg)
+                                            if (isSwapping) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(15.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = colors.primaryText
+                                                )
+                                            } else {
+                                                IronIcon(IronIconType.SWAP, "Swap meal", size = 17.dp, tint = colors.secondaryText)
                                             }
                                         }
                                     }
-                                    if (meal.isCustom || meal.mealSlot.equals("Drink", ignoreCase = true)) {
+                                    if (meal.isCustom || isDrink) {
                                         IconButton(
                                             onClick = { onDeleteMeal(meal.id) },
                                             modifier = Modifier.size(36.dp)
                                         ) {
                                             IronIcon(IronIconType.TRASH, "Delete meal", size = 16.dp, tint = colors.secondaryText)
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (!meal.mealSlot.equals("Drink", ignoreCase = true)) {
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = if (meal.eaten) "Logged (+${meal.waterMl}ml water added)" else "Tap card for recipe",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (meal.eaten) colors.goldDeep else colors.secondaryText
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = colors.surfaceElevated,
-                                        border = BorderStroke(1.dp, colors.border),
-                                        modifier = Modifier
-                                            .clickable(enabled = !isSwapping) { onSwapMeal(meal) }
-                                            .testTag("swap_meal_${meal.id}")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            if (isSwapping) {
-                                                CircularProgressIndicator(
-                                                    modifier = Modifier.size(14.dp),
-                                                    strokeWidth = 2.dp,
-                                                    color = colors.primaryText
-                                                )
-                                            } else {
-                                                IronIcon(IronIconType.SWAP, "1-tap meal swap", size = 14.dp, tint = colors.primaryText)
-                                            }
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("1-Tap Swap", style = MaterialTheme.typography.labelMedium, color = colors.primaryText)
                                         }
                                     }
                                 }
@@ -1130,16 +1153,25 @@ fun NutritionAndProgressScreen(
         }
     }
 
-    // Meal Detail & 1-Tap Swap Dialog
+    // Meal Detail & 1-Tap Swap Dialog (with Natural Food Color Palette)
     selectedMealDetail?.let { meal ->
         val isSwapping = swappingMealId == meal.id
+        val palette = naturalMealPalette(meal, colors.isDark)
         AlertDialog(
             onDismissRequest = { selectedMealDetail = null },
             containerColor = colors.surface,
             title = {
                 Column {
-                    IronBadge(text = meal.mealSlot)
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        IronBadge(
+                            text = meal.mealSlot,
+                            containerColor = palette.bg,
+                            contentColor = palette.accent,
+                            borderColor = palette.border
+                        )
+                        IronBadge(text = palette.tag)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(meal.title, style = MaterialTheme.typography.titleLarge, color = colors.primaryText)
                 }
             },
@@ -1147,9 +1179,9 @@ fun NutritionAndProgressScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(meal.description, style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
                     Surface(
-                        color = colors.surfaceElevated,
+                        color = palette.bg,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, colors.border),
+                        border = BorderStroke(1.dp, palette.border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -1157,7 +1189,7 @@ fun NutritionAndProgressScreen(
                             fontFamily = IronMonoFont,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = colors.primaryText,
+                            color = palette.accent,
                             modifier = Modifier.padding(10.dp)
                         )
                     }

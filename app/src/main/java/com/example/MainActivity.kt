@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOutIronUser
 import com.example.data.AthleteProfile
 import com.example.data.IronAiService
@@ -63,18 +64,25 @@ import com.example.data.IronDeviceBridge
 import com.example.data.IronRepository
 import com.example.data.PrivateBodyVaultStore
 import com.example.data.configureAppCheck
+import com.example.data.formatRemainingFreeze
 import com.example.data.normalizeExerciseKey
 import com.example.ui.components.IronAnvilEmblem
 import com.example.ui.components.IronIcon
 import com.example.ui.components.IronIconType
+import com.example.ui.components.StreakProtectionDialog
+import com.example.ui.screens.CalendarHistoryDialog
+import com.example.ui.screens.CalendarTabScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.ExerciseDetailWindowDialog
+import com.example.ui.screens.ExerciseLibrarySwapDialog
 import com.example.ui.screens.HealthAndSettingsScreen
 import com.example.ui.screens.IronArenaScreen
 import com.example.ui.screens.IronAuthScreen
 import com.example.ui.screens.IronOnboardingFlow
 import com.example.ui.screens.NutritionAndProgressScreen
+import com.example.ui.screens.PostWorkoutSummaryDialog
 import com.example.ui.screens.PrMilestoneCelebrationDialog
+import com.example.ui.screens.PrTrophyMilestonesScreen
 import com.example.ui.screens.PrecisionRestTimerOverlay
 import com.example.ui.screens.TrainingScreen
 import com.example.ui.theme.IronTheme
@@ -84,6 +92,7 @@ import com.example.viewmodel.IronViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
 
 private data class IronNavDestination(
     val route: String,
@@ -96,6 +105,7 @@ private val IRON_DESTINATIONS = listOf(
     IronNavDestination("train", "Train", IronIconType.TRAIN),
     IronNavDestination("fuel", "Fuel", IronIconType.FUEL),
     IronNavDestination("arena", "Arena", IronIconType.ARENA),
+    IronNavDestination("calendar", "Calendar", IronIconType.CALENDAR),
     IronNavDestination("settings", "Settings", IronIconType.SETTINGS)
 )
 
@@ -145,36 +155,65 @@ class MainActivity : FragmentActivity() {
 private fun IronAppRoot(
     onUpdateSystemBars: (Boolean) -> Unit
 ) {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    val vaultStore = remember(context) { PrivateBodyVaultStore(context.applicationContext) }
+    var currentFirebaseUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var localSession by remember { mutableStateOf(vaultStore.getVerifiedLocalSession()) }
     var prefilledName by remember { mutableStateOf("") }
     var prefilledPhone by remember { mutableStateOf("") }
+    var prefilledEmail by remember { mutableStateOf("") }
+    var isNewRegistration by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+            currentFirebaseUser = auth.currentUser
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    if (currentUser == null) {
+    val activeUid = currentFirebaseUser?.uid ?: localSession?.uid
+    val isCloudGoogleLinked = currentFirebaseUser != null
+
+    if (activeUid == null) {
         SideEffect { onUpdateSystemBars(false) }
         IronTheme(darkTheme = false) {
             IronAuthScreen(
-                onAuthSuccess = { name, phone ->
+                onAuthSuccess = { name, phone, email, fromRegister ->
                     prefilledName = name
                     prefilledPhone = phone
-                    currentUser = Firebase.auth.currentUser
+                    prefilledEmail = email
+                    isNewRegistration = fromRegister
+                    localSession = vaultStore.getVerifiedLocalSession()
+                    currentFirebaseUser = Firebase.auth.currentUser
                 }
             )
         }
     } else {
-        val uid = currentUser!!.uid
-        key(uid) {
+        val resolvedName = prefilledName
+            .ifBlank { currentFirebaseUser?.displayName.orEmpty() }
+            .ifBlank { localSession?.displayName.orEmpty() }
+        val resolvedPhone = prefilledPhone.ifBlank { localSession?.phone.orEmpty() }
+        val resolvedEmail = prefilledEmail
+            .ifBlank { currentFirebaseUser?.email.orEmpty() }
+            .ifBlank { localSession?.email.orEmpty() }
+        val requiresOnboarding = isNewRegistration || (localSession?.needsOnboarding == true)
+
+        key(activeUid, isCloudGoogleLinked) {
             IronAuthenticatedShell(
-                currentUserId = uid,
-                initialDisplayName = prefilledName.ifBlank { currentUser?.displayName.orEmpty() },
-                initialPhone = prefilledPhone,
+                currentUserId = activeUid,
+                isCloudGoogleLinked = isCloudGoogleLinked,
+                requiresOnboarding = requiresOnboarding,
+                initialDisplayName = resolvedName,
+                initialPhone = resolvedPhone,
+                initialEmail = resolvedEmail,
+                onOnboardingDone = { isNewRegistration = false },
+                onSignedOut = {
+                    isNewRegistration = false
+                    vaultStore.clearVerifiedLocalSession()
+                    localSession = null
+                    currentFirebaseUser = Firebase.auth.currentUser
+                },
                 onUpdateSystemBars = onUpdateSystemBars
             )
         }
@@ -184,8 +223,13 @@ private fun IronAppRoot(
 @Composable
 private fun IronAuthenticatedShell(
     currentUserId: String,
+    isCloudGoogleLinked: Boolean,
+    requiresOnboarding: Boolean,
     initialDisplayName: String,
     initialPhone: String,
+    initialEmail: String,
+    onOnboardingDone: () -> Unit,
+    onSignedOut: () -> Unit,
     onUpdateSystemBars: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -194,12 +238,15 @@ private fun IronAuthenticatedShell(
     val vaultStore = remember(context) { PrivateBodyVaultStore(context.applicationContext) }
 
     val viewModel: IronViewModel = viewModel(
-        key = currentUserId,
+        key = "${currentUserId}_cloud_${isCloudGoogleLinked}",
         factory = viewModelFactory {
             initializer {
                 IronViewModel(
                     currentUserId = currentUserId,
-                    repository = IronRepository(context.applicationContext),
+                    repository = IronRepository(
+                        context = context.applicationContext,
+                        localUid = if (isCloudGoogleLinked) null else currentUserId
+                    ),
                     aiService = IronAiService(),
                     deviceBridge = IronDeviceBridge(context.applicationContext),
                     vaultStore = vaultStore
@@ -234,6 +281,8 @@ private fun IronAuthenticatedShell(
     val vaultPhotos by viewModel.vaultPhotos.collectAsStateWithLifecycle()
     val bodyScanState by viewModel.bodyScanState.collectAsStateWithLifecycle()
     val prCelebration by viewModel.prCelebration.collectAsStateWithLifecycle()
+    val postWorkoutSummary by viewModel.postWorkoutSummary.collectAsStateWithLifecycle()
+    val prDayState by viewModel.prDayState.collectAsStateWithLifecycle()
     val monthlyRank by viewModel.currentMonthlyRank.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
 
@@ -244,8 +293,14 @@ private fun IronAuthenticatedShell(
     }
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    var settingsSubTab by remember { mutableIntStateOf(0) }
+    var calendarSubTab by remember { mutableIntStateOf(0) }
+    var utilitySubTab by remember { mutableIntStateOf(1) }
     var showTimerModal by remember { mutableStateOf(false) }
+    var showCalendarHistory by remember { mutableStateOf(false) }
+    var showExerciseLibrary by remember { mutableStateOf(false) }
+    var exerciseLibraryReplacingName by remember { mutableStateOf<String?>(null) }
+    var showStreakModal by remember { mutableStateOf(false) }
+    var showPrMilestones by remember { mutableStateOf(false) }
     var activeExerciseModal by remember { mutableStateOf<SelectedExerciseModal?>(null) }
     var arenaPostPrefill by remember { mutableStateOf<Pair<String, Double>?>(null) }
     var arenaTransformationPrefill by remember { mutableStateOf<Triple<String, String, String>?>(null) }
@@ -317,27 +372,65 @@ private fun IronAuthenticatedShell(
             is DataUiState.Success -> {
                 val profile = pState.data
                 if (profile == null || !profile.onboardingCompleted) {
-                    IronOnboardingFlow(
-                        initialDisplayName = initialDisplayName,
-                        initialPhone = initialPhone,
-                        onFinishOnboarding = { name, phone, day, month, year, gender, weightKg, heightCm, wUnit, hUnit, activity, allergies, phase ->
-                            viewModel.completeOnboarding(
-                                displayName = name,
-                                phone = phone,
-                                dobDay = day,
-                                dobMonth = month,
-                                dobYear = year,
-                                gender = gender,
-                                weightKg = weightKg,
-                                heightCm = heightCm,
-                                weightUnit = wUnit,
-                                heightUnit = hUnit,
-                                activityLevel = activity,
-                                allergies = allergies,
-                                goalPhase = phase
+                    if (requiresOnboarding) {
+                        IronOnboardingFlow(
+                            initialDisplayName = initialDisplayName,
+                            initialPhone = initialPhone,
+                            onGoBack = {
+                                signOutIronUser(credentialManager, scope)
+                                onSignedOut()
+                            },
+                            onFinishOnboarding = { name, phone, day, month, year, gender, weightKg, heightCm, wUnit, hUnit, activity, allergies, phase ->
+                                viewModel.completeOnboarding(
+                                    displayName = name,
+                                    phone = phone,
+                                    email = initialEmail,
+                                    dobDay = day,
+                                    dobMonth = month,
+                                    dobYear = year,
+                                    gender = gender,
+                                    weightKg = weightKg,
+                                    heightCm = heightCm,
+                                    weightUnit = wUnit,
+                                    heightUnit = hUnit,
+                                    activityLevel = activity,
+                                    allergies = allergies,
+                                    goalPhase = phase,
+                                    onComplete = onOnboardingDone
+                                )
+                            }
+                        )
+                    } else {
+                        LaunchedEffect(currentUserId) {
+                            viewModel.ensureDefaultProfileForReturningSignIn(
+                                displayName = initialDisplayName,
+                                phone = initialPhone,
+                                email = initialEmail
                             )
                         }
-                    )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(colors.background),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                IronAnvilEmblem(size = 52.dp)
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Text(
+                                    text = "Opening your IRON dashboard...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.secondaryText
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    color = colors.primaryText,
+                                    strokeWidth = 2.dp
+                                )
+                            }
+                        }
+                    }
                 } else {
                     val plans = (plansState as? DataUiState.Success)?.data.orEmpty()
                     val logs = (logsState as? DataUiState.Success)?.data.orEmpty()
@@ -372,12 +465,17 @@ private fun IronAuthenticatedShell(
                                                 val selected = selectedTab == idx
                                                 NavigationBarItem(
                                                     selected = selected,
-                                                    onClick = { selectedTab = idx },
+                                                    onClick = {
+                                                        if (idx == 5 && selectedTab != 5) {
+                                                            utilitySubTab = 1
+                                                        }
+                                                        selectedTab = idx
+                                                    },
                                                     icon = {
                                                         IronIcon(
                                                             type = dest.iconType,
                                                             contentDescription = dest.label,
-                                                            size = 21.dp,
+                                                            size = 20.dp,
                                                             tint = if (selected) colors.primaryText else colors.secondaryText,
                                                             filled = selected
                                                         )
@@ -385,7 +483,9 @@ private fun IronAuthenticatedShell(
                                                     label = {
                                                         Text(
                                                             text = dest.label,
-                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontSize = 10.sp,
+                                                            maxLines = 1,
+                                                            softWrap = false,
                                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                                         )
                                                     },
@@ -474,42 +574,19 @@ private fun IronAuthenticatedShell(
                                                 )
                                             },
                                             onOpenMyProfile = {
-                                                val me = (leaderboard.firstOrNull { it.userId == currentUserId }
-                                                    ?: AthleteProfile(
-                                                        id = currentUserId,
-                                                        userId = currentUserId,
-                                                        displayName = profile.displayName,
-                                                        handle = profile.handle,
-                                                        bio = profile.bio,
-                                                        bannerUri = profile.bannerUri,
-                                                        avatarUri = profile.avatarUri,
-                                                        goalPhase = profile.goalPhase,
-                                                        monthlyTrophies = profile.monthlyTrophies,
-                                                        lifetimeTrophies = profile.lifetimeTrophies,
-                                                        totalLiftUpgradeKg = profile.totalLiftUpgradeKg,
-                                                        bestUpgradeExercise = profile.bestUpgradeExercise,
-                                                        bestUpgradeDeltaKg = profile.bestUpgradeDeltaKg,
-                                                        bestUpgradePercent = profile.bestUpgradePercent,
-                                                        exerciseUpgrades = profile.exerciseUpgrades,
-                                                        streakDays = profile.streakDays,
-                                                        followingCount = following.size
-                                                    )).copy(
-                                                        displayName = profile.displayName,
-                                                        handle = profile.handle,
-                                                        bio = profile.bio,
-                                                        bannerUri = profile.bannerUri,
-                                                        avatarUri = profile.avatarUri,
-                                                        pinnedBadges = profile.pinnedBadges
-                                                    )
-                                                arenaProfileToOpen = me
-                                                selectedTab = 3
+                                                utilitySubTab = 0
+                                                selectedTab = 5
                                             },
                                             onNavigateToTrain = { selectedTab = 1 },
                                             onNavigateToNutrition = { selectedTab = 2 },
                                             onNavigateToArena = { selectedTab = 3 },
                                             onNavigateToSettings = {
-                                                settingsSubTab = 0
-                                                selectedTab = 4
+                                                utilitySubTab = 1
+                                                selectedTab = 5
+                                            },
+                                            onOpenWearables = {
+                                                utilitySubTab = 2
+                                                selectedTab = 5
                                             },
                                             onOpenQuickTimer = {
                                                 if (!restTimer.active) {
@@ -521,7 +598,16 @@ private fun IronAuthenticatedShell(
                                                     )
                                                 }
                                                 showTimerModal = true
-                                            }
+                                            },
+                                            onOpenCalendarHistory = {
+                                                calendarSubTab = 0
+                                                selectedTab = 4
+                                            },
+                                            onOpenAiPrDay = {
+                                                calendarSubTab = 1
+                                                selectedTab = 4
+                                            },
+                                            onOpenPrMilestones = { showPrMilestones = true }
                                         )
 
                                         1 -> TrainingScreen(
@@ -563,6 +649,29 @@ private fun IronAuthenticatedShell(
                                                     startInActiveLogMode = startActive
                                                 )
                                             },
+                                            onOpenExerciseLibrary = { replacing ->
+                                                exerciseLibraryReplacingName = replacing
+                                                showExerciseLibrary = true
+                                            },
+                                            onOpenCalendarHistory = {
+                                                calendarSubTab = 0
+                                                selectedTab = 4
+                                            },
+                                            onOpenLockScreen = {
+                                                if (!restTimer.active) {
+                                                    viewModel.startRestTimer(
+                                                        seconds = 90,
+                                                        exerciseName = plans.firstOrNull()?.parsedExercises()?.firstOrNull()?.name ?: "Active Workout",
+                                                        setLabel = "Live Session",
+                                                        nextSetPreview = "Tap Pause or Finish anytime"
+                                                    )
+                                                }
+                                                viewModel.setLockScreenPreview(true)
+                                                showTimerModal = true
+                                            },
+                                            streakDays = profile.streakDays,
+                                            streakFrozen = formatRemainingFreeze(profile.streakFreezeUntilMs) != null,
+                                            onOpenStreakModal = { showStreakModal = true },
                                             onOpenTimer = {
                                                 if (!restTimer.active) {
                                                     viewModel.startRestTimer(
@@ -669,11 +778,62 @@ private fun IronAuthenticatedShell(
                                             onSendMessage = { text -> viewModel.sendChatMessage(text) }
                                         )
 
+                                        4 -> CalendarTabScreen(
+                                            profile = profile,
+                                            plans = plans,
+                                            logs = logs,
+                                            prDayState = prDayState,
+                                            initialSubTab = calendarSubTab,
+                                            isModal = false,
+                                            onGenerateAiPrDay = { lift -> viewModel.generateAiAutoPrDay(lift) },
+                                            onLoadPrDayIntoWorkout = { prPlan ->
+                                                viewModel.loadPrDayIntoWorkout(prPlan)
+                                                selectedTab = 1
+                                            },
+                                            onOpenUtilityHub = {
+                                                utilitySubTab = 0
+                                                selectedTab = 5
+                                            }
+                                        )
+
                                         else -> HealthAndSettingsScreen(
                                             profile = profile,
                                             monthlyRank = monthlyRank,
                                             vaultStore = vaultStore,
-                                            initialSubTab = settingsSubTab,
+                                            initialSubTab = utilitySubTab,
+                                            plans = plans,
+                                            logs = logs,
+                                            meals = meals,
+                                            progressEntries = progress,
+                                            databaseEmails = listOfNotNull(
+                                                profile.email.takeIf { it.isNotBlank() },
+                                                initialEmail.takeIf { it.isNotBlank() }
+                                            ),
+                                            isCloudGoogleLinked = isCloudGoogleLinked,
+                                            onLinkGoogleCloudSync = {
+                                                onGoogleSignInClicked(
+                                                    context = context,
+                                                    credentialManager = credentialManager,
+                                                    scope = scope,
+                                                    onAuthSuccess = {
+                                                        vaultStore.recordSecurityEvent("Connected Google Cloud Sync")
+                                                    },
+                                                    onAuthError = { err ->
+                                                        scope.launch { snackbarHostState.showSnackbar(err) }
+                                                    }
+                                                )
+                                            },
+                                            onTogglePinBadge = { badgeId -> viewModel.togglePinnedBadge(badgeId) },
+                                            onOpenCalendarHistory = {
+                                                calendarSubTab = 0
+                                                selectedTab = 4
+                                            },
+                                            onOpenPrMilestones = {
+                                                showPrMilestones = true
+                                            },
+                                            onLaunchPinnedSplit = {
+                                                selectedTab = 1
+                                            },
                                             onToggleDarkMode = { enabled -> viewModel.toggleDarkMode(enabled) },
                                             onUpdateUnitSystem = { unitSys -> viewModel.updateUnitSystem(unitSys) },
                                             onToggleRestDay = { isoDay -> viewModel.toggleRestDayOfWeek(isoDay) },
@@ -718,14 +878,16 @@ private fun IronAuthenticatedShell(
                                             onSendTestAlert = { viewModel.sendTestPushNotification() },
                                             onSignOut = {
                                                 signOutIronUser(credentialManager, scope)
-                                            }
+                                                onSignedOut()
+                                            },
+                                            onClose = null
                                         )
                                     }
                                 }
                             }
                         }
 
-                        // 3-Stage Exercise Modal (Screen 10C Progress & Ranks before starting; Screen 10B Set & Weight Log when workout active!)
+                        // 3-Stage Exercise Modal (Screen 12C Progress & Ranks before starting; Screen 12B Set & Weight Log when workout active!)
                         activeExerciseModal?.let { modal ->
                             ExerciseDetailWindowDialog(
                                 exerciseName = modal.name,
@@ -768,30 +930,166 @@ private fun IronAuthenticatedShell(
                                     arenaPostPrefill = exName to deltaKg
                                     selectedTab = 3
                                 },
+                                onSwapExercise = { exName ->
+                                    activeExerciseModal = null
+                                    exerciseLibraryReplacingName = exName
+                                    showExerciseLibrary = true
+                                },
                                 onDismiss = { activeExerciseModal = null }
                             )
                         }
 
-                        // Full-screen Precision Rotary Rest Timer + Lock Screen Live Activity Overlay
+                        // SCREEN 10A — Exercise Library & Mid-Session Swap Modal
+                        if (showExerciseLibrary) {
+                            ExerciseLibrarySwapDialog(
+                                replacingExerciseName = exerciseLibraryReplacingName,
+                                unitSystem = profile.unitSystem,
+                                onSelectExercise = { chosen ->
+                                    val replacing = exerciseLibraryReplacingName
+                                    if (replacing != null) {
+                                        viewModel.swapExerciseInActivePlan(replacing, chosen)
+                                    } else {
+                                        viewModel.addExerciseToActivePlan(chosen)
+                                    }
+                                    showExerciseLibrary = false
+                                    exerciseLibraryReplacingName = null
+                                },
+                                onDismiss = {
+                                    showExerciseLibrary = false
+                                    exerciseLibraryReplacingName = null
+                                }
+                            )
+                        }
+
+                        // SCREEN 13B — Post-Workout Summary (Nano Banana Banner + Volume + PRs + Green-to-Red Muscle Heatmap)
+                        postWorkoutSummary?.let { summary ->
+                            PostWorkoutSummaryDialog(
+                                summary = summary,
+                                unitSystem = profile.unitSystem,
+                                onShareToCommunity = {
+                                    viewModel.sharePostWorkoutSummaryToArena(summary)
+                                    viewModel.dismissPostWorkoutSummary()
+                                    selectedTab = 3
+                                },
+                                onDismiss = { viewModel.dismissPostWorkoutSummary() }
+                            )
+                        }
+
+                        // SCREENS 21, 21B & 22 — Calendar History, AI Auto PR Day & Saved Week Archive
+                        if (showCalendarHistory) {
+                            CalendarHistoryDialog(
+                                profile = profile,
+                                plans = plans,
+                                logs = logs,
+                                prDayState = prDayState,
+                                onGenerateAiPrDay = { lift -> viewModel.generateAiAutoPrDay(lift) },
+                                onLoadPrDayIntoWorkout = { prPlan ->
+                                    viewModel.loadPrDayIntoWorkout(prPlan)
+                                    showCalendarHistory = false
+                                    selectedTab = 1
+                                },
+                                onDismiss = { showCalendarHistory = false }
+                            )
+                        }
+
+                        // Global Streak & Training Consistency Dialog (triggered from Training Workout Day Fire Banner)
+                        if (showStreakModal) {
+                            StreakProtectionDialog(
+                                profile = profile,
+                                workoutLogs = logs,
+                                onToggleRestDay = { isoDay -> viewModel.toggleRestDayOfWeek(isoDay) },
+                                onSetHolidayMode = { enabled, days -> viewModel.setHolidayMode(enabled, days) },
+                                onOpenCalendarHistory = {
+                                    showStreakModal = false
+                                    showCalendarHistory = true
+                                },
+                                onDismiss = { showStreakModal = false }
+                            )
+                        }
+
+                        // SCREEN 11 & 12 — Full-screen Precision Rotary Rest Timer + Live Lock Screen Overlay
                         if (showTimerModal && restTimer.active) {
                             PrecisionRestTimerOverlay(
                                 state = restTimer,
+                                workoutSession = workoutSession,
                                 onAdjustSeconds = { delta -> viewModel.adjustRestTimer(delta) },
                                 onTogglePause = { viewModel.togglePauseRestTimer() },
                                 onSkip = {
                                     viewModel.skipRestTimer()
                                     showTimerModal = false
                                 },
+                                onTogglePauseWorkout = { viewModel.togglePauseWorkoutSession() },
+                                onFinishWorkout = {
+                                    showTimerModal = false
+                                    viewModel.finishWorkoutSession()
+                                },
                                 onToggleLockScreenPreview = { enabled -> viewModel.setLockScreenPreview(enabled) },
                                 onClose = { showTimerModal = false }
                             )
                         }
 
-                        // Dramatic Metallic Gold PR Milestone Celebration Overlay
+                        // PR Trophy Milestones Screen — Personal Records, Animated Monochrome Badges & Achievement Tracking
+                        if (showPrMilestones) {
+                            PrTrophyMilestonesScreen(
+                                profile = profile,
+                                logs = logs,
+                                meals = meals,
+                                archives = archives,
+                                monthlyRank = monthlyRank,
+                                onTogglePinBadge = { badgeId -> viewModel.togglePinnedBadge(badgeId) },
+                                onOpenExerciseDetail = { exName, peakW ->
+                                    viewModel.clearExerciseFormGuide()
+                                    val prefRest = exerciseRestPrefs[normalizeExerciseKey(exName)] ?: 90
+                                    activeExerciseModal = SelectedExerciseModal(
+                                        name = exName,
+                                        weightKg = peakW.coerceAtLeast(20.0),
+                                        sets = 4,
+                                        reps = 8,
+                                        restSeconds = prefRest,
+                                        startInActiveLogMode = false
+                                    )
+                                },
+                                onSharePrMilestone = { pr ->
+                                    viewModel.sharePrToArena(pr)
+                                    showPrMilestones = false
+                                    selectedTab = 3
+                                },
+                                onShareBadgeMilestone = { title, body ->
+                                    viewModel.publishMediaOrUpdateToArena(
+                                        title = title,
+                                        body = body,
+                                        mediaUri = "",
+                                        mediaType = "NONE",
+                                        exerciseName = "",
+                                        liftDeltaKg = 0.0
+                                    )
+                                    showPrMilestones = false
+                                    selectedTab = 3
+                                },
+                                onOpenAiPrDayPlanner = {
+                                    showPrMilestones = false
+                                    calendarSubTab = 1
+                                    selectedTab = 4
+                                },
+                                onNavigateToTrain = {
+                                    showPrMilestones = false
+                                    selectedTab = 1
+                                },
+                                onClose = { showPrMilestones = false }
+                            )
+                        }
+
+                        // Settings & Utility Hub is now embedded directly in Bottom Nav Tab 5 (Settings).
+
+                        // SCREEN 13 — Dramatic Metallic Gold PR Milestone Celebration Overlay
                         if (prCelebration != null) {
                             PrMilestoneCelebrationDialog(
                                 celebration = prCelebration!!,
                                 onShareToArena = { viewModel.sharePrToArena(prCelebration!!) },
+                                onOpenPrMilestones = {
+                                    viewModel.dismissPrCelebration()
+                                    showPrMilestones = true
+                                },
                                 onDismiss = { viewModel.dismissPrCelebration() }
                             )
                         }

@@ -120,6 +120,270 @@ class PrivateBodyVaultStore(context: Context) {
         return MessageDigest.isEqual(actual.toByteArray(Charsets.UTF_8), expected.toByteArray(Charsets.UTF_8))
     }
 
+    // --- RESEND 6-DIGIT EMAIL VERIFICATION / 2FA / PASSWORD RESET CODE STORE ---
+
+    fun issueEmailCode(purpose: EmailCodePurpose): String {
+        val codeInt = SecureRandom().nextInt(900000) + 100000
+        val code = codeInt.toString()
+        val salt = generateSalt()
+        val hash = sha256Salted(code, salt)
+        val key = purpose.storageKey
+        prefs.edit()
+            .putString("email_code_salt_$key", salt)
+            .putString("email_code_hash_$key", hash)
+            .putLong("email_code_issued_$key", System.currentTimeMillis())
+            .putInt("email_code_attempts_$key", 0)
+            .apply()
+        return code
+    }
+
+    fun otpLockoutRemainingSeconds(purpose: EmailCodePurpose): Int {
+        val key = purpose.storageKey
+        val untilMs = prefs.getLong("email_code_lockout_$key", 0L)
+        val remaining = ((untilMs - System.currentTimeMillis()) / 1000L).toInt()
+        return remaining.coerceAtLeast(0)
+    }
+
+    fun verifyEmailCode(
+        purpose: EmailCodePurpose,
+        inputCode: String,
+        allowPreviewAdminCode: Boolean
+    ): Boolean {
+        val clean = inputCode.filter { it.isDigit() }
+        if (clean.length != 6) return false
+        if (otpLockoutRemainingSeconds(purpose) > 0) return false
+        val key = purpose.storageKey
+        val attempts = prefs.getInt("email_code_attempts_$key", 0)
+        if (attempts >= 5) {
+            prefs.edit().putLong("email_code_lockout_$key", System.currentTimeMillis() + 60_000L).apply()
+            return false
+        }
+
+        // When Resend API key is not configured yet (or preview mode), allow admin code 000000
+        if (allowPreviewAdminCode && clean == ResendEmailService.PREVIEW_ADMIN_CODE) {
+            clearEmailCode(purpose)
+            return true
+        }
+
+        val salt = prefs.getString("email_code_salt_$key", null) ?: return false
+        val expected = prefs.getString("email_code_hash_$key", null) ?: return false
+        val issuedAt = prefs.getLong("email_code_issued_$key", 0L)
+        if (System.currentTimeMillis() - issuedAt > 10 * 60 * 1000L) return false
+
+        val actual = sha256Salted(clean, salt)
+        val matched = MessageDigest.isEqual(actual.toByteArray(Charsets.UTF_8), expected.toByteArray(Charsets.UTF_8))
+        if (matched) {
+            clearEmailCode(purpose)
+        } else {
+            val nextAttempts = attempts + 1
+            val editor = prefs.edit().putInt("email_code_attempts_$key", nextAttempts)
+            if (nextAttempts >= 5) {
+                editor.putLong("email_code_lockout_$key", System.currentTimeMillis() + 60_000L)
+            }
+            editor.apply()
+        }
+        return matched
+    }
+
+    fun clearEmailCode(purpose: EmailCodePurpose) {
+        val key = purpose.storageKey
+        prefs.edit()
+            .remove("email_code_salt_$key")
+            .remove("email_code_hash_$key")
+            .remove("email_code_issued_$key")
+            .remove("email_code_attempts_$key")
+            .remove("email_code_lockout_$key")
+            .apply()
+    }
+
+    // --- SALTED LOCAL CREDENTIAL HASH (SUPPORTS REGISTER & PASSWORD RESET FLOW) ---
+
+    private fun emailHashKey(email: String): String {
+        val normalized = email.trim().lowercase(Locale.US)
+        val digest = MessageDigest.getInstance("SHA-256").digest(normalized.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING).take(24)
+    }
+
+    fun saveAccountPassword(identifier: String, password: String) {
+        if (identifier.isBlank() || password.length < 6) return
+        val key = emailHashKey(identifier)
+        val salt = generateSalt()
+        val hash = sha256Salted(password, salt)
+        val editor = prefs.edit()
+            .putString("acct_pwd_salt_$key", salt)
+            .putString("acct_pwd_hash_$key", hash)
+        if (identifier.contains("@")) {
+            editor.putString("last_registered_email", identifier.trim().lowercase(Locale.US))
+            registerEmailInDirectory(identifier)
+        } else {
+            editor.putString("last_registered_phone", sanitizePhoneNumber(identifier))
+        }
+        editor.apply()
+    }
+
+    fun hasSavedPassword(identifier: String): Boolean {
+        if (identifier.isBlank()) return false
+        val key = emailHashKey(identifier)
+        return !prefs.getString("acct_pwd_hash_$key", null).isNullOrBlank()
+    }
+
+    fun verifyAccountPassword(identifier: String, password: String): Boolean {
+        if (identifier.isBlank() || password.isEmpty()) return false
+        val key = emailHashKey(identifier)
+        val salt = prefs.getString("acct_pwd_salt_$key", null) ?: return false
+        val expected = prefs.getString("acct_pwd_hash_$key", null) ?: return false
+        val actual = sha256Salted(password, salt)
+        return MessageDigest.isEqual(actual.toByteArray(Charsets.UTF_8), expected.toByteArray(Charsets.UTF_8))
+    }
+
+    fun lastKnownEmail(): String = prefs.getString("last_registered_email", "").orEmpty()
+
+    fun lastKnownPhone(): String = prefs.getString("last_registered_phone", "").orEmpty()
+
+    // --- VERIFIED EMAIL / PHONE LOCAL SESSION (NO FORCED GOOGLE SIGN-IN POPUP) ---
+
+    data class LocalAuthSession(
+        val uid: String,
+        val method: String, // "email" or "phone"
+        val email: String,
+        val phone: String,
+        val displayName: String,
+        val signedInAtMs: Long,
+        val needsOnboarding: Boolean = false
+    )
+
+    fun saveVerifiedLocalSession(
+        method: String,
+        email: String,
+        phone: String,
+        displayName: String,
+        isNewRegistration: Boolean = false
+    ): LocalAuthSession {
+        val cleanEmail = email.trim().lowercase(Locale.US)
+        val cleanPhone = sanitizePhoneNumber(phone)
+        val anchor = cleanEmail.ifBlank { cleanPhone }.ifBlank { UUID.randomUUID().toString() }
+        val uid = "local_${emailHashKey(anchor).lowercase(Locale.US)}"
+        val now = System.currentTimeMillis()
+        val session = LocalAuthSession(
+            uid = uid,
+            method = method,
+            email = cleanEmail,
+            phone = cleanPhone,
+            displayName = displayName.trim().take(60),
+            signedInAtMs = now,
+            needsOnboarding = isNewRegistration
+        )
+        prefs.edit()
+            .putString("local_session_uid", session.uid)
+            .putString("local_session_method", session.method)
+            .putString("local_session_email", session.email)
+            .putString("local_session_phone", session.phone)
+            .putString("local_session_name", session.displayName)
+            .putLong("local_session_at_ms", session.signedInAtMs)
+            .putBoolean("local_session_needs_onboarding", isNewRegistration)
+            .apply()
+        if (cleanEmail.isNotBlank()) {
+            prefs.edit().putString("last_registered_email", cleanEmail).apply()
+            registerEmailInDirectory(cleanEmail)
+        }
+        if (cleanPhone.isNotBlank()) {
+            prefs.edit().putString("last_registered_phone", cleanPhone).apply()
+        }
+        recordSecurityEvent("Signed in via ${if (method == "phone") "Phone OTP" else "Email"} (${cleanEmail.ifBlank { cleanPhone }})")
+        return session
+    }
+
+    fun markLocalOnboardingFinished() {
+        prefs.edit().putBoolean("local_session_needs_onboarding", false).apply()
+    }
+
+    fun getVerifiedLocalSession(): LocalAuthSession? {
+        val uid = prefs.getString("local_session_uid", null)?.takeIf { it.isNotBlank() } ?: return null
+        return LocalAuthSession(
+            uid = uid,
+            method = prefs.getString("local_session_method", "email").orEmpty(),
+            email = prefs.getString("local_session_email", "").orEmpty(),
+            phone = prefs.getString("local_session_phone", "").orEmpty(),
+            displayName = prefs.getString("local_session_name", "").orEmpty(),
+            signedInAtMs = prefs.getLong("local_session_at_ms", 0L),
+            needsOnboarding = prefs.getBoolean("local_session_needs_onboarding", false)
+        )
+    }
+
+    fun clearVerifiedLocalSession() {
+        recordSecurityEvent("Signed out of IRON session")
+        prefs.edit()
+            .remove("local_session_uid")
+            .remove("local_session_method")
+            .remove("local_session_email")
+            .remove("local_session_phone")
+            .remove("local_session_name")
+            .remove("local_session_at_ms")
+            .remove("local_session_needs_onboarding")
+            .apply()
+    }
+
+    // --- REGISTERED DATABASE EMAIL DIRECTORY (FOR RESEND APP NEWS BROADCASTS) ---
+
+    fun registerEmailInDirectory(email: String) {
+        val clean = email.trim().lowercase(Locale.US)
+        if (!isLikelyRealEmail(clean)) return
+        val existing = loadDirectoryEmails().toMutableSet()
+        if (existing.add(clean)) {
+            val arr = JSONArray()
+            existing.sorted().forEach { arr.put(it) }
+            prefs.edit().putString("email_directory_json", arr.toString()).apply()
+        }
+    }
+
+    fun loadDirectoryEmails(): List<String> {
+        val raw = prefs.getString("email_directory_json", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                arr.optString(i).takeIf { isLikelyRealEmail(it) }
+            }.distinct()
+        }.getOrDefault(emptyList())
+    }
+
+    // --- SECURITY AUDIT LOG & AUTO-LOCK PREFERENCE ---
+
+    fun isSessionAutoLockEnabled(): Boolean = prefs.getBoolean("session_auto_lock", false)
+
+    fun setSessionAutoLockEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("session_auto_lock", enabled).apply()
+        recordSecurityEvent(if (enabled) "Enabled Vault & Session Auto-Lock" else "Disabled Auto-Lock")
+    }
+
+    fun recordSecurityEvent(event: String) {
+        val stamp = SimpleDateFormat("MMM d, HH:mm", Locale.US).format(Date())
+        val existing = loadSecurityEvents().toMutableList()
+        existing.add(0, "$stamp • ${event.take(100)}")
+        val arr = JSONArray()
+        existing.take(12).forEach { arr.put(it) }
+        prefs.edit().putString("security_events_json", arr.toString()).apply()
+    }
+
+    fun loadSecurityEvents(): List<String> {
+        val raw = prefs.getString("security_events_json", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { idx -> arr.optString(idx).takeIf { it.isNotBlank() } }
+        }.getOrDefault(emptyList())
+    }
+
+    fun sanitizePhoneNumber(raw: String): String {
+        val trimmed = raw.trim()
+        val hasPlus = trimmed.startsWith("+")
+        val digits = trimmed.filter { it.isDigit() }.take(15)
+        return if (digits.isEmpty()) "" else if (hasPlus) "+$digits" else digits
+    }
+
+    fun isLikelyPhoneNumber(raw: String): Boolean {
+        val digits = raw.filter { it.isDigit() }
+        return digits.length in 7..15
+    }
+
     // --- PRIVATE BODY PHOTO CRUD ---
 
     fun loadVaultPhotos(): List<PrivateVaultPhoto> {

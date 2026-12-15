@@ -86,11 +86,11 @@ import com.example.ui.components.MacroProgressRing
 import com.example.ui.components.StreakProtectionDialog
 import com.example.ui.components.WeightTrendGraph
 import com.example.ui.components.WorkoutActivityHeatmapCard
-import com.example.ui.components.exerciseDrawableFor
-import com.example.ui.theme.IronForgeOrange
+import com.example.ui.components.ExerciseArtImage
 import com.example.ui.theme.IronGold
 import com.example.ui.theme.IronMonoFont
 import com.example.ui.theme.LocalIronColors
+import com.example.ui.theme.MuscleHeatHighOrange
 import java.util.Calendar
 import java.util.Locale
 
@@ -115,7 +115,11 @@ fun DashboardScreen(
     onNavigateToNutrition: () -> Unit,
     onNavigateToArena: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    onOpenQuickTimer: () -> Unit
+    onOpenWearables: () -> Unit = {},
+    onOpenQuickTimer: () -> Unit,
+    onOpenCalendarHistory: () -> Unit = {},
+    onOpenAiPrDay: () -> Unit = {},
+    onOpenPrMilestones: () -> Unit = {}
 ) {
     val colors = LocalIronColors.current
     val unitSystem = profile.unitSystem
@@ -162,182 +166,215 @@ fun DashboardScreen(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Top editorial header bar (Avatar -> My TikTok Profile, Dark Mode, Timer, Settings)
+            // SCREEN 08 | CENTRAL APP SHELL HEADER (Crisp Monochrome Editorial Bar)
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_central_header_card")
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onOpenMyProfile)
-                            .padding(end = 8.dp)
-                            .testTag("home_my_profile_button")
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (profile.avatarUri.isNotBlank()) {
-                            AsyncImage(
-                                model = Uri.parse(profile.avatarUri),
-                                contentDescription = "My Profile Avatar",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .border(1.5.dp, colors.border, CircleShape)
-                            )
-                        } else {
-                            AthleteAvatarBadge(name = profile.displayName, size = 42.dp)
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = if (profile.handle.isNotBlank()) "@${profile.handle}" else "IRON",
-                                style = MaterialTheme.typography.labelSmall,
-                                letterSpacing = if (profile.handle.isNotBlank()) 0.4.sp else 2.4.sp,
-                                color = colors.secondaryText
-                            )
-                            Text(
-                                text = "${goalPhase.title} • Tap for Profile",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.primaryText
-                            )
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        IconButton(
-                            onClick = { onToggleDarkMode(!profile.darkMode) },
-                            modifier = Modifier
-                                .size(44.dp)
-                                .testTag("home_dark_mode_toggle")
-                        ) {
-                            IronIcon(
-                                type = if (profile.darkMode) IronIconType.SUN else IronIconType.MOON,
-                                contentDescription = if (profile.darkMode) "Switch to Light Mode" else "Switch to Dark Mode",
-                                size = 20.dp,
-                                tint = colors.primaryText
-                            )
-                        }
-                        IconButton(
-                            onClick = onOpenQuickTimer,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .testTag("home_quick_timer_button")
-                        ) {
-                            IronIcon(
-                                type = IronIconType.TIMER,
-                                contentDescription = "Open Rest Timer",
-                                size = 20.dp,
-                                tint = colors.primaryText
-                            )
-                        }
-                        IconButton(
-                            onClick = onNavigateToSettings,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .testTag("home_settings_button")
-                        ) {
-                            IronIcon(
-                                type = IronIconType.SETTINGS,
-                                contentDescription = "Settings",
-                                size = 20.dp,
-                                tint = colors.primaryText
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Editorial Greeting + Interactive Fire Streak Pill (Rest Days • Holiday • 16h Freeze)
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "$greeting, ${profile.displayName.substringBefore(" ")}",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = colors.primaryText,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = when {
-                                freezeRemaining != null -> Color(0xFF0EA5E9).copy(alpha = 0.14f)
-                                holidayActive -> colors.goldTint
-                                else -> IronForgeOrange.copy(alpha = 0.14f)
-                            },
-                            border = BorderStroke(
-                                1.dp,
-                                when {
-                                    freezeRemaining != null -> Color(0xFF38BDF8)
-                                    holidayActive -> colors.goldBorder
-                                    else -> IronForgeOrange.copy(alpha = 0.55f)
-                                }
-                            ),
-                            modifier = Modifier
-                                .clickable { showStreakDialog = true }
-                                .testTag("home_streak_pill")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(onClick = onOpenMyProfile)
+                                    .padding(end = 8.dp)
+                                    .testTag("home_my_profile_button")
+                            ) {
+                                if (profile.avatarUri.isNotBlank()) {
+                                    AsyncImage(
+                                        model = Uri.parse(profile.avatarUri),
+                                        contentDescription = "My Profile Avatar",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .border(1.dp, colors.border, CircleShape)
+                                    )
+                                } else {
+                                    AthleteAvatarBadge(name = profile.displayName, size = 40.dp)
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = if (profile.handle.isNotBlank()) "@${profile.handle}" else "IRON",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        letterSpacing = if (profile.handle.isNotBlank()) 0.4.sp else 2.2.sp,
+                                        color = colors.secondaryText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "$greeting, ${profile.displayName.substringBefore(" ")}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.primaryText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IronIcon(
-                                    type = when {
-                                        freezeRemaining != null -> IronIconType.SNOWFLAKE
-                                        holidayActive -> IronIconType.HOLIDAY
-                                        else -> IronIconType.STREAK_FLAME
-                                    },
-                                    contentDescription = "Workout Streak Shield",
-                                    size = 16.dp,
-                                    tint = when {
-                                        freezeRemaining != null -> Color(0xFF0284C7)
-                                        holidayActive -> IronGold
-                                        else -> IronForgeOrange
-                                    },
-                                    filled = freezeRemaining == null && !holidayActive
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
+                                IconButton(
+                                    onClick = { onToggleDarkMode(!profile.darkMode) },
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .testTag("home_dark_mode_toggle")
+                                ) {
+                                    IronIcon(
+                                        type = if (profile.darkMode) IronIconType.SUN else IronIconType.MOON,
+                                        contentDescription = if (profile.darkMode) "Switch to Light Mode" else "Switch to Dark Mode",
+                                        size = 18.dp,
+                                        tint = colors.primaryText
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onOpenQuickTimer,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .testTag("home_quick_timer_button")
+                                ) {
+                                    IronIcon(
+                                        type = IronIconType.TIMER,
+                                        contentDescription = "Open Rest Timer",
+                                        size = 18.dp,
+                                        tint = colors.primaryText
+                                    )
+                                }
+                                // Top-right Streak Pill (08B — crisp monochrome surface, tap for 52-Week Heatmap & Streak Shield)
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = colors.surfaceSubtle,
+                                    border = BorderStroke(1.dp, colors.border),
+                                    modifier = Modifier
+                                        .clickable { showStreakDialog = true }
+                                        .testTag("home_streak_pill")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        IronIcon(
+                                            type = when {
+                                                freezeRemaining != null -> IronIconType.SNOWFLAKE
+                                                holidayActive -> IronIconType.HOLIDAY
+                                                else -> IronIconType.STREAK_FLAME
+                                            },
+                                            contentDescription = "Workout Streak & Training Consistency",
+                                            size = 15.dp,
+                                            tint = colors.primaryText,
+                                            filled = freezeRemaining == null && !holidayActive
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = when {
+                                                freezeRemaining != null -> "${profile.streakDays} • Frozen"
+                                                holidayActive -> "${profile.streakDays} • Away"
+                                                todayIsRest -> "${profile.streakDays} • Rest"
+                                                else -> "${profile.streakDays}"
+                                            },
+                                            fontFamily = IronMonoFont,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp,
+                                            color = colors.primaryText
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = colors.border, thickness = 1.dp)
+
+                        // Compact Phase + Independent Utility Quick-Launch Row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${goalPhase.title} • ${String.format(Locale.US, "%,d", profile.dailyCalories)} kcal • Rank #$monthlyRank",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.secondaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = colors.buttonBg,
+                                modifier = Modifier
+                                    .clickable(onClick = onNavigateToSettings)
+                                    .testTag("home_open_utility_hub_button")
+                            ) {
                                 Text(
-                                    text = when {
-                                        freezeRemaining != null -> "Day ${profile.streakDays} • Frozen"
-                                        holidayActive -> "Day ${profile.streakDays} • Holiday"
-                                        todayIsRest -> "Day ${profile.streakDays} • Rest"
-                                        else -> "Day ${profile.streakDays}"
-                                    },
-                                    fontFamily = IronMonoFont,
+                                    text = "Settings & Hub",
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    color = colors.primaryText
+                                    color = colors.buttonFg,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
                         }
                     }
-                    Text(
-                        text = if (profile.allergies.isEmpty()) {
-                            "Target: ${String.format(Locale.US, "%,d", profile.dailyCalories)} kcal • Rank #$monthlyRank Most Improved"
-                        } else {
-                            "Allergy Guard: ${profile.allergies.joinToString(", ")}"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondaryText
-                    )
                 }
             }
 
-            // GitHub Contributions-Style Yearly Workout Activity Graph + Streak Shield
+            // Quick Branch & Independent Utility Shortcut Strip (08B Streak, 13C PR Milestones, 21B AI PR Day, 22 Profile, 19 Wearables)
             item {
-                WorkoutActivityHeatmapCard(
-                    workoutLogs = recentLogs,
-                    profile = profile,
-                    onOpenStreakSettings = { showStreakDialog = true }
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HomeUtilityShortcutChip(
+                        label = "52-W Heatmap",
+                        icon = IronIconType.STREAK_FLAME,
+                        onClick = { showStreakDialog = true },
+                        testTag = "home_chip_heatmap"
+                    )
+                    HomeUtilityShortcutChip(
+                        label = "PR Milestones",
+                        icon = IronIconType.TROPHY,
+                        onClick = onOpenPrMilestones,
+                        testTag = "home_chip_pr_milestones"
+                    )
+                    HomeUtilityShortcutChip(
+                        label = "AI PR Day",
+                        icon = IronIconType.CALENDAR,
+                        onClick = onOpenAiPrDay,
+                        testTag = "home_chip_ai_pr_day"
+                    )
+                    HomeUtilityShortcutChip(
+                        label = "Profile & Badges",
+                        icon = IronIconType.PROFILE,
+                        onClick = onOpenMyProfile,
+                        testTag = "home_chip_profile"
+                    )
+                    HomeUtilityShortcutChip(
+                        label = "Wearables",
+                        icon = IronIconType.HEALTH_SYNC,
+                        onClick = onOpenWearables,
+                        testTag = "home_chip_wearables"
+                    )
+                }
             }
 
             // Recovery Fatigue Banner when sleep < 6.5h
@@ -694,12 +731,13 @@ fun DashboardScreen(
                 }
             }
 
-            // Most Improved Lift & PR Rank Card (Gold accent)
+            // PR Trophy Milestones & Most Improved Rank Card
             item {
                 IronCard(
-                    containerColor = colors.goldTint,
-                    borderColor = colors.goldBorder,
-                    onClick = onNavigateToArena
+                    containerColor = colors.surface,
+                    borderColor = colors.border,
+                    onClick = onOpenPrMilestones,
+                    modifier = Modifier.testTag("home_pr_milestones_card")
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -714,28 +752,28 @@ fun DashboardScreen(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(colors.buttonBg),
+                                    .background(colors.primaryText),
                                 contentAlignment = Alignment.Center
                             ) {
                                 IronIcon(
-                                    type = IronIconType.TREND_UP,
-                                    contentDescription = "Lift progression rank",
-                                    tint = IronGold,
-                                    size = 22.dp
+                                    type = IronIconType.TROPHY,
+                                    contentDescription = "PR Trophy Milestones",
+                                    tint = colors.surface,
+                                    size = 21.dp
                                 )
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Most Improved • Rank #$monthlyRank",
+                                    text = "PR Trophy Milestones • Rank #$monthlyRank",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = colors.primaryText
                                 )
                                 Text(
                                     text = if (profile.totalLiftUpgradeKg > 0.0) {
-                                        "${formatWeightDelta(profile.totalLiftUpgradeKg, unitSystem)} total gain • Best: ${profile.bestUpgradeExercise}"
+                                        "${profile.lifetimeTrophies} Trophies • ${formatWeightDelta(profile.totalLiftUpgradeKg, unitSystem)} gain • ${profile.bestUpgradeExercise}"
                                     } else {
-                                        "${profile.monthlyTrophies} Monthly PR Trophies • Log lifts to climb"
+                                        "${profile.lifetimeTrophies} Trophies • Personal records & monochrome badges"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.secondaryText,
@@ -746,10 +784,57 @@ fun DashboardScreen(
                         }
                         IronIcon(
                             type = IronIconType.ARROW_RIGHT,
-                            contentDescription = "Open IRON Arena",
+                            contentDescription = "Open PR Trophy Milestones",
                             size = 18.dp,
                             tint = colors.primaryText
                         )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(9.dp),
+                            color = colors.primaryText,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(onClick = onOpenPrMilestones)
+                                .testTag("home_open_pr_milestones_button")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "View PR Milestones",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.surface
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(9.dp),
+                            color = colors.surfaceElevated,
+                            border = BorderStroke(1.dp, colors.border),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(onClick = onNavigateToArena)
+                                .testTag("home_open_arena_leaderboard_button")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Arena Leaderboard",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.primaryText
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -836,14 +921,11 @@ fun DashboardScreen(
                                             .padding(10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Image(
-                                            painter = painterResource(id = exerciseDrawableFor(ex.name)),
+                                        ExerciseArtImage(
+                                            exerciseName = ex.name,
                                             contentDescription = "${ex.name} demonstration",
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .size(46.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                                            cornerRadius = 8.dp,
+                                            modifier = Modifier.size(46.dp)
                                         )
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
@@ -1049,8 +1131,10 @@ fun DashboardScreen(
     if (showStreakDialog) {
         StreakProtectionDialog(
             profile = profile,
+            workoutLogs = recentLogs,
             onToggleRestDay = onToggleRestDay,
             onSetHolidayMode = onSetHolidayMode,
+            onOpenCalendarHistory = onOpenCalendarHistory,
             onDismiss = { showStreakDialog = false }
         )
     }
@@ -1314,3 +1398,41 @@ private fun MacroLinearRow(
         )
     }
 }
+
+@Composable
+private fun HomeUtilityShortcutChip(
+    label: String,
+    icon: IronIconType,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val colors = LocalIronColors.current
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.border),
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            IronIcon(
+                type = icon,
+                contentDescription = label,
+                size = 15.dp,
+                tint = colors.accent
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.primaryText
+            )
+        }
+    }
+}
+

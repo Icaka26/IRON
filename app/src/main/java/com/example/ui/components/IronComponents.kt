@@ -62,8 +62,15 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+
 /**
- * Maps any exercise name to its crisp bundled anatomical demonstration illustration.
+ * Maps any exercise name to its crisp bundled anatomical demonstration illustration (offline fallback).
  */
 @DrawableRes
 fun exerciseDrawableFor(exerciseName: String): Int {
@@ -77,6 +84,104 @@ fun exerciseDrawableFor(exerciseName: String): Int {
             R.drawable.img_exercise_arms_core_1797278161690
         else ->
             R.drawable.img_exercise_push_1797278158224
+    }
+}
+
+/**
+ * Maps an exercise name to the open-source GitHub artwork slug in:
+ * https://github.com/AlexMollard/Open-Exercise-Art (transparent PNGs under /png/<slug>.png).
+ */
+fun openExerciseArtUrl(exerciseName: String): String {
+    val n = exerciseName.lowercase(Locale.US).trim()
+    val slug = when {
+        "incline" in n && "dumbbell" in n && ("bench" in n || "press" in n) -> "incline-dumbbell-bench-press"
+        "incline" in n && ("bench" in n || "press" in n) -> "incline-barbell-bench-press"
+        "decline" in n && ("bench" in n || "press" in n) -> "decline-barbell-bench-press"
+        "dumbbell" in n && "bench" in n -> "dumbbell-bench-press"
+        "bench" in n -> "barbell-bench-press"
+        "front squat" in n -> "front-squat"
+        "goblet" in n && "squat" in n -> "goblet-squat"
+        "hack squat" in n -> "hack-squat"
+        "bulgarian" in n || "split squat" in n -> "bulgarian-split-squat"
+        "squat" in n -> "barbell-squat"
+        "romanian" in n || "rdl" in n -> "romanian-deadlift"
+        "sumo" in n && "deadlift" in n -> "sumo-deadlift"
+        "deadlift" in n -> "barbell-deadlift"
+        "pull-up" in n || "pullup" in n || "pull up" in n -> "pull-up"
+        "chin-up" in n || "chinup" in n || "chin up" in n -> "chin-up"
+        "pulldown" in n || "pull-down" in n -> "lat-pulldown"
+        "seated" in n && "row" in n -> "seated-cable-row"
+        "dumbbell" in n && "row" in n -> "dumbbell-row"
+        "t-bar" in n && "row" in n -> "t-bar-row"
+        "row" in n -> "barbell-row"
+        "arnold" in n -> "arnold-press"
+        "dumbbell" in n && ("shoulder" in n || "overhead" in n) -> "dumbbell-shoulder-press"
+        "overhead" in n || "ohp" in n || "military" in n || "shoulder press" in n -> "overhead-press"
+        "lateral" in n && "raise" in n -> "lateral-raise"
+        "front raise" in n -> "front-raise"
+        "face pull" in n -> "face-pull"
+        "hammer" in n && "curl" in n -> "hammer-curl"
+        "preacher" in n && "curl" in n -> "preacher-curl"
+        "dumbbell" in n && "curl" in n -> "dumbbell-curl"
+        "curl" in n && "leg" !in n && "hamstring" !in n -> "barbell-curl"
+        "skull" in n -> "skull-crusher"
+        "pushdown" in n || "push-down" in n -> "tricep-pushdown"
+        "tricep" in n && "extension" in n -> "overhead-tricep-extension"
+        "dip" in n -> "dips"
+        "leg press" in n -> "leg-press"
+        "leg extension" in n -> "leg-extension"
+        "leg curl" in n || "hamstring curl" in n -> "leg-curl"
+        "lunge" in n -> "lunges"
+        "hip thrust" in n -> "hip-thrust"
+        "calf" in n -> "standing-calf-raise"
+        "cable" in n && "fly" in n -> "cable-fly"
+        "fly" in n || "pec" in n -> "dumbbell-fly"
+        "push-up" in n || "pushup" in n || "push up" in n -> "push-up"
+        "shrug" in n -> "barbell-shrug"
+        "plank" in n -> "plank"
+        "crunch" in n || "ab" in n -> "crunch"
+        else -> n.replace(Regex("[^a-z0-9]+"), "-").trim('-')
+    }
+    return "https://raw.githubusercontent.com/AlexMollard/Open-Exercise-Art/main/png/$slug.png"
+}
+
+/**
+ * Renders exercise artwork directly from AlexMollard/Open-Exercise-Art on GitHub via Coil,
+ * framed on a clean high-contrast monochrome plate with automatic fallback to bundled art.
+ */
+@Composable
+fun ExerciseArtImage(
+    exerciseName: String,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 8.dp
+) {
+    val colors = LocalIronColors.current
+    val context = LocalContext.current
+    val fallbackPainter = painterResource(id = exerciseDrawableFor(exerciseName))
+    val artUrl = openExerciseArtUrl(exerciseName)
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(Color(0xFFF4F4F6))
+            .border(1.dp, colors.border, RoundedCornerShape(cornerRadius)),
+        contentAlignment = Alignment.Center
+    ) {
+        AsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(artUrl)
+                .crossfade(true)
+                .build(),
+            contentDescription = contentDescription ?: "$exerciseName illustration",
+            placeholder = fallbackPainter,
+            error = fallbackPainter,
+            fallback = fallbackPainter,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(3.dp)
+        )
     }
 }
 
@@ -102,7 +207,8 @@ fun exerciseTargetMusclesFor(exerciseName: String): String {
 }
 
 /**
- * Sleek, low-profile sculpted blacksmith anvil emblem matching Screen 01 of the IRON design.
+ * Pure transparent vector IRON blacksmith Anvil + forging Hammer emblem.
+ * Drawn directly on Canvas so there is NEVER a dark/black background box on loading or light screens.
  */
 @Composable
 fun IronAnvilEmblem(
@@ -116,27 +222,56 @@ fun IronAnvilEmblem(
     Canvas(
         modifier = modifier
             .width(size * 1.48f)
-            .height(size * 0.78f)
+            .height(size * 1.15f)
     ) {
         val w = this.size.width
         val h = this.size.height
 
-        val anvil = Path().apply {
-            moveTo(w * 0.02f, h * 0.16f)
-            lineTo(w * 0.97f, h * 0.16f)
-            lineTo(w * 0.97f, h * 0.31f)
-            cubicTo(w * 0.80f, h * 0.35f, w * 0.72f, h * 0.45f, w * 0.71f, h * 0.62f)
-            cubicTo(w * 0.71f, h * 0.73f, w * 0.79f, h * 0.80f, w * 0.87f, h * 0.86f)
-            lineTo(w * 0.87f, h * 0.96f)
-            lineTo(w * 0.63f, h * 0.96f)
-            cubicTo(w * 0.57f, h * 0.87f, w * 0.45f, h * 0.87f, w * 0.39f, h * 0.96f)
-            lineTo(w * 0.17f, h * 0.96f)
-            lineTo(w * 0.17f, h * 0.86f)
-            cubicTo(w * 0.27f, h * 0.80f, w * 0.34f, h * 0.73f, w * 0.34f, h * 0.60f)
-            cubicTo(w * 0.33f, h * 0.45f, w * 0.21f, h * 0.35f, w * 0.02f, h * 0.22f)
+        // 1. Forging Hammer hovering above the anvil face (matching the IRON banner emblem)
+        rotate(degrees = -23f, pivot = Offset(w * 0.52f, h * 0.22f)) {
+            // Hammer head
+            drawRoundRect(
+                color = fill,
+                topLeft = Offset(w * 0.37f, h * 0.08f),
+                size = Size(w * 0.145f, h * 0.27f),
+                cornerRadius = CornerRadius(w * 0.025f, w * 0.025f)
+            )
+            // Hammer handle extending to upper right
+            drawRoundRect(
+                color = fill,
+                topLeft = Offset(w * 0.49f, h * 0.165f),
+                size = Size(w * 0.37f, h * 0.085f),
+                cornerRadius = CornerRadius(w * 0.03f, w * 0.03f)
+            )
+        }
+
+        // 2. Classic IRON Blacksmith Anvil silhouette (transparent negative space around it)
+        val anvilPath = Path().apply {
+            // Left horn tip
+            moveTo(w * 0.04f, h * 0.455f)
+            // Flat horn top step -> main anvil face
+            lineTo(w * 0.28f, h * 0.455f)
+            lineTo(w * 0.28f, h * 0.415f)
+            lineTo(w * 0.95f, h * 0.415f)
+            // Right heel drop & overhang
+            lineTo(w * 0.95f, h * 0.495f)
+            lineTo(w * 0.78f, h * 0.56f)
+            // Concave right waist curving down into flared foot
+            cubicTo(w * 0.67f, h * 0.61f, w * 0.68f, h * 0.77f, w * 0.79f, h * 0.875f)
+            lineTo(w * 0.79f, h * 0.95f)
+            // Right foot bottom -> inner arch cutout
+            lineTo(w * 0.60f, h * 0.95f)
+            cubicTo(w * 0.56f, h * 0.875f, w * 0.44f, h * 0.875f, w * 0.40f, h * 0.95f)
+            // Left foot bottom
+            lineTo(w * 0.21f, h * 0.95f)
+            lineTo(w * 0.21f, h * 0.875f)
+            // Concave left waist curving up to horn belly
+            cubicTo(w * 0.34f, h * 0.77f, w * 0.35f, h * 0.61f, w * 0.26f, h * 0.575f)
+            // Curved underside of left horn back to tip
+            cubicTo(w * 0.15f, h * 0.555f, w * 0.08f, h * 0.51f, w * 0.04f, h * 0.455f)
             close()
         }
-        drawPath(anvil, color = fill)
+        drawPath(path = anvilPath, color = fill)
     }
 }
 

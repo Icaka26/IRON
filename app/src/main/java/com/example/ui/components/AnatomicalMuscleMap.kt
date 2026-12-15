@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,13 +23,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -39,9 +41,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ExercisePrescription
-import com.example.ui.theme.IronForgeOrange
+import com.example.data.WorkoutLog
+import com.example.ui.theme.IronMonoFont
 import com.example.ui.theme.LocalIronColors
+import com.example.ui.theme.MuscleHeatFreshGreen
+import com.example.ui.theme.MuscleHeatHighOrange
+import com.example.ui.theme.MuscleHeatLightLime
+import com.example.ui.theme.MuscleHeatModerateYellow
+import com.example.ui.theme.MuscleHeatOvertrainedBlack
+import com.example.ui.theme.MuscleHeatPeakRed
 import java.util.Locale
+import kotlin.math.roundToInt
 
 enum class MuscleGroup(val label: String, val isFront: Boolean) {
     CHEST("Chest", true),
@@ -62,10 +72,92 @@ enum class MuscleGroup(val label: String, val isFront: Boolean) {
     CALVES("Calves", false)
 }
 
+enum class MuscleVolumeZone(
+    val shortLabel: String,
+    val scienceCue: String
+) {
+    FRESH("Fresh • Ready", "Under MEV — primed to train"),
+    OPTIMAL("Optimal MAV", "Hypertrophy sweet spot"),
+    HIGH("High Stimulus", "Strong overload — fuel & sleep"),
+    PEAK_MRV("Peak MRV", "Near max recoverable volume"),
+    OVERTRAINED("TOO MUCH", "Exceeds MRV — deload / rest 48–72h")
+}
+
 data class MuscleActivation(
     val primary: Set<MuscleGroup>,
-    val secondary: Set<MuscleGroup>
-)
+    val secondary: Set<MuscleGroup>,
+    val intensityMap: Map<MuscleGroup, Float> = emptyMap(),
+    val setCounts: Map<MuscleGroup, Int> = emptyMap(),
+    val isWeeklyVolume: Boolean = false
+) {
+    /**
+     * Returns 0f (fresh green) -> 0.5f (optimal yellow) -> 0.72f (high orange)
+     * -> 0.90f (peak red) -> 1.15f (black / too much overtrained).
+     */
+    fun intensityOf(group: MuscleGroup): Float {
+        intensityMap[group]?.let { return it.coerceIn(0f, 1.25f) }
+        return when {
+            group in primary -> 0.88f
+            group in secondary -> 0.48f
+            else -> 0.08f
+        }
+    }
+
+    fun setsOf(group: MuscleGroup): Int = setCounts[group] ?: when {
+        group in primary -> 4
+        group in secondary -> 2
+        else -> 0
+    }
+
+    fun zoneOf(group: MuscleGroup): MuscleVolumeZone {
+        val sets = setCounts[group]
+        if (sets != null) {
+            return if (isWeeklyVolume) {
+                when {
+                    sets <= 5 -> MuscleVolumeZone.FRESH
+                    sets <= 12 -> MuscleVolumeZone.OPTIMAL
+                    sets <= 16 -> MuscleVolumeZone.HIGH
+                    sets <= 20 -> MuscleVolumeZone.PEAK_MRV
+                    else -> MuscleVolumeZone.OVERTRAINED
+                }
+            } else {
+                when {
+                    sets <= 2 -> MuscleVolumeZone.FRESH
+                    sets <= 5 -> MuscleVolumeZone.OPTIMAL
+                    sets <= 8 -> MuscleVolumeZone.HIGH
+                    sets <= 10 -> MuscleVolumeZone.PEAK_MRV
+                    else -> MuscleVolumeZone.OVERTRAINED
+                }
+            }
+        }
+        val t = intensityOf(group)
+        return when {
+            t >= 1.0f -> MuscleVolumeZone.OVERTRAINED
+            t >= 0.82f -> MuscleVolumeZone.PEAK_MRV
+            t >= 0.62f -> MuscleVolumeZone.HIGH
+            t >= 0.35f -> MuscleVolumeZone.OPTIMAL
+            else -> MuscleVolumeZone.FRESH
+        }
+    }
+}
+
+private fun sessionSetsToIntensity(sets: Float): Float = when {
+    sets <= 0f -> 0.06f
+    sets <= 2f -> 0.14f + (sets / 2f) * 0.18f        // Green / Lime (Fresh)
+    sets <= 5f -> 0.38f + ((sets - 2f) / 3f) * 0.20f // Yellow (Optimal session)
+    sets <= 8f -> 0.62f + ((sets - 5f) / 3f) * 0.18f // Orange (High stimulus)
+    sets <= 10f -> 0.82f + ((sets - 8f) / 2f) * 0.16f // Red (Peak session limit)
+    else -> 1.15f                                     // Black (Too Much / junk volume)
+}
+
+private fun weeklySetsToIntensity(sets: Float): Float = when {
+    sets <= 0f -> 0.06f
+    sets <= 5f -> 0.14f + (sets / 5f) * 0.20f          // Green / Lime (Under MEV)
+    sets <= 12f -> 0.38f + ((sets - 5f) / 7f) * 0.22f  // Yellow (Optimal MAV)
+    sets <= 16f -> 0.62f + ((sets - 12f) / 4f) * 0.18f // Orange (High MAV)
+    sets <= 20f -> 0.82f + ((sets - 16f) / 4f) * 0.16f // Red (Peak MRV)
+    else -> 1.15f                                      // Black (Too Much / Overtrained)
+}
 
 fun musclesForExercise(exerciseName: String): MuscleActivation {
     val n = exerciseName.lowercase(Locale.US)
@@ -145,40 +237,142 @@ fun musclesForPlan(exercises: List<ExercisePrescription>): MuscleActivation {
     if (exercises.isEmpty()) {
         return MuscleActivation(emptySet(), emptySet())
     }
+    val rawSets = mutableMapOf<MuscleGroup, Float>()
     val primary = mutableSetOf<MuscleGroup>()
     val secondary = mutableSetOf<MuscleGroup>()
     exercises.forEach { ex ->
         val act = musclesForExercise(ex.name)
-        primary += act.primary
-        secondary += act.secondary
+        val sets = ex.sets.coerceAtLeast(1).toFloat()
+        act.primary.forEach { mg ->
+            primary += mg
+            rawSets[mg] = (rawSets[mg] ?: 0f) + sets
+        }
+        act.secondary.forEach { mg ->
+            secondary += mg
+            rawSets[mg] = (rawSets[mg] ?: 0f) + sets * 0.5f
+        }
     }
+    val scores = rawSets.mapValues { (_, v) -> sessionSetsToIntensity(v) }
+    val setCounts = rawSets.mapValues { (_, v) -> v.roundToInt().coerceAtLeast(1) }
     return MuscleActivation(
         primary = primary,
-        secondary = secondary - primary
+        secondary = secondary - primary,
+        intensityMap = scores,
+        setCounts = setCounts,
+        isWeeklyVolume = false
     )
 }
 
 /**
- * Precision Front & Back Anatomical Muscle Map Card for Workout Plans & Exercise Details.
- * Highlights Primary muscles in Forge Orange (#FFA000) and Secondary synergists in soft Forge Orange tint.
+ * Computes Green-to-Black muscle volume scores from a single workout's completed logs.
+ */
+fun musclesForSessionLogs(logs: List<WorkoutLog>): MuscleActivation {
+    if (logs.isEmpty()) return MuscleActivation(emptySet(), emptySet())
+    val rawSets = mutableMapOf<MuscleGroup, Float>()
+    val primary = mutableSetOf<MuscleGroup>()
+    val secondary = mutableSetOf<MuscleGroup>()
+    logs.filter { it.completed }.forEach { log ->
+        val act = musclesForExercise(log.exerciseName)
+        act.primary.forEach { mg ->
+            primary += mg
+            rawSets[mg] = (rawSets[mg] ?: 0f) + 1f
+        }
+        act.secondary.forEach { mg ->
+            secondary += mg
+            rawSets[mg] = (rawSets[mg] ?: 0f) + 0.5f
+        }
+    }
+    val scores = rawSets.mapValues { (_, v) -> sessionSetsToIntensity(v) }
+    val setCounts = rawSets.mapValues { (_, v) -> v.roundToInt().coerceAtLeast(1) }
+    return MuscleActivation(
+        primary = primary,
+        secondary = secondary - primary,
+        intensityMap = scores,
+        setCounts = setCounts,
+        isWeeklyVolume = false
+    )
+}
+
+/**
+ * Computes rolling 7-day science-based hypertrophy volume (MEV -> MAV -> MRV -> Overtrained Black)
+ * across all muscle groups using real logged sets (primary = 1.0 set, secondary = 0.5 fractional set).
+ */
+fun musclesForWeeklyLogs(
+    logs: List<WorkoutLog>,
+    fallbackPlanExercises: List<ExercisePrescription> = emptyList()
+): MuscleActivation {
+    val sevenDaysAgoMs = System.currentTimeMillis() - 7L * 86_400_000L
+    val recentLogs = logs.filter { log ->
+        log.completed && ((log.createdAt?.toDate()?.time ?: System.currentTimeMillis()) >= sevenDaysAgoMs)
+    }
+    if (recentLogs.isEmpty() && fallbackPlanExercises.isNotEmpty()) {
+        return musclesForPlan(fallbackPlanExercises)
+    }
+    if (recentLogs.isEmpty()) {
+        return MuscleActivation(emptySet(), emptySet(), isWeeklyVolume = true)
+    }
+    val rawSets = mutableMapOf<MuscleGroup, Float>()
+    val primary = mutableSetOf<MuscleGroup>()
+    val secondary = mutableSetOf<MuscleGroup>()
+    recentLogs.forEach { log ->
+        val act = musclesForExercise(log.exerciseName)
+        act.primary.forEach { mg ->
+            primary += mg
+            rawSets[mg] = (rawSets[mg] ?: 0f) + 1f
+        }
+        act.secondary.forEach { mg ->
+            secondary += mg
+            rawSets[mg] = (rawSets[mg] ?: 0f) + 0.5f
+        }
+    }
+    val scores = rawSets.mapValues { (_, v) -> weeklySetsToIntensity(v) }
+    val setCounts = rawSets.mapValues { (_, v) -> v.roundToInt().coerceAtLeast(1) }
+    return MuscleActivation(
+        primary = primary,
+        secondary = secondary - primary,
+        intensityMap = scores,
+        setCounts = setCounts,
+        isWeeklyVolume = true
+    )
+}
+
+/**
+ * Maps intensity onto the science-based Green -> Yellow -> Orange -> Red -> Black (Too Much) spectrum.
+ */
+fun muscleHeatColor(intensity: Float, isDark: Boolean): Color {
+    return when {
+        intensity >= 1.0f -> MuscleHeatOvertrainedBlack
+        intensity >= 0.82f -> MuscleHeatPeakRed
+        intensity >= 0.62f -> MuscleHeatHighOrange
+        intensity >= 0.38f -> MuscleHeatModerateYellow.copy(alpha = if (isDark) 0.88f else 0.90f)
+        intensity >= 0.16f -> MuscleHeatLightLime.copy(alpha = if (isDark) 0.76f else 0.82f)
+        else -> MuscleHeatFreshGreen.copy(alpha = if (isDark) 0.42f else 0.36f)
+    }
+}
+
+/**
+ * Precision Front & Back Anatomical Muscle Heatmap Card for Plans, Exercise Details, and Post-Workout Summaries.
+ * Uses Green -> Yellow -> Orange -> Red -> Black (Overtrained / Too Much) shading + science-based set statistics.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AnatomicalMuscleMapCard(
     activation: MuscleActivation,
-    title: String = "Anatomical Muscle Map",
+    title: String = "Muscle Intensity Heatmap",
     subtitle: String? = null,
     modifier: Modifier = Modifier,
     figureHeight: Dp = 186.dp,
     compact: Boolean = false
 ) {
     val colors = LocalIronColors.current
-    val baseFill = if (colors.isDark) Color(0xFF282830) else Color(0xFFE6E6EC)
-    val baseOutline = if (colors.isDark) Color(0xFF3F3F48) else Color(0xFFCBCBD4)
-    val bodyShell = if (colors.isDark) Color(0xFF1D1D22) else Color(0xFFF2F2F6)
-    val primaryColor = IronForgeOrange
-    val secondaryColor = IronForgeOrange.copy(alpha = if (colors.isDark) 0.42f else 0.34f)
-    val activeOutline = if (colors.isDark) Color(0xFFFFCA58) else Color(0xFFC26D00)
+    val baseOutline = if (colors.isDark) Color(0xFF3A4050) else Color(0xFFCBD2DF)
+    val bodyShell = if (colors.isDark) Color(0xFF1A1D24) else Color(0xFFF2F4F8)
+
+    val rankedMuscles = (activation.primary + activation.secondary)
+        .distinct()
+        .sortedByDescending { activation.intensityOf(it) }
+    val overtrainedMuscles = rankedMuscles.filter { activation.zoneOf(it) == MuscleVolumeZone.OVERTRAINED }
+    val mrvCap = if (activation.isWeeklyVolume) 20f else 10f
 
     IronCard(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -201,29 +395,34 @@ fun AnatomicalMuscleMapCard(
                     )
                 }
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(primaryColor)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text("Primary", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(secondaryColor)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text("Secondary", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
+            // Green -> Yellow -> Orange -> Red -> Black (Too Much) Legend Bar
+            Column(horizontalAlignment = Alignment.End) {
+                Box(
+                    modifier = Modifier
+                        .width(114.dp)
+                        .height(8.dp)
+                        .clip(CircleShape)
+                        .border(0.6.dp, colors.border, CircleShape)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    MuscleHeatFreshGreen,
+                                    MuscleHeatModerateYellow,
+                                    MuscleHeatHighOrange,
+                                    MuscleHeatPeakRed,
+                                    MuscleHeatOvertrainedBlack
+                                )
+                            )
+                        )
+                )
+                Spacer(Modifier.height(3.dp))
+                Row(
+                    modifier = Modifier.width(114.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Fresh", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = MuscleHeatFreshGreen, fontWeight = FontWeight.SemiBold)
+                    Text("MAV", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = colors.secondaryText)
+                    Text("Too Much", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = colors.primaryText, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -243,12 +442,9 @@ fun AnatomicalMuscleMapCard(
                 AnatomicalBodyFigure(
                     isFront = true,
                     activation = activation,
+                    isDark = colors.isDark,
                     bodyShell = bodyShell,
-                    baseFill = baseFill,
                     baseOutline = baseOutline,
-                    primaryColor = primaryColor,
-                    secondaryColor = secondaryColor,
-                    activeOutline = activeOutline,
                     modifier = Modifier
                         .width(figureHeight * 0.62f)
                         .height(figureHeight)
@@ -267,12 +463,9 @@ fun AnatomicalMuscleMapCard(
                 AnatomicalBodyFigure(
                     isFront = false,
                     activation = activation,
+                    isDark = colors.isDark,
                     bodyShell = bodyShell,
-                    baseFill = baseFill,
                     baseOutline = baseOutline,
-                    primaryColor = primaryColor,
-                    secondaryColor = secondaryColor,
-                    activeOutline = activeOutline,
                     modifier = Modifier
                         .width(figureHeight * 0.62f)
                         .height(figureHeight)
@@ -288,40 +481,148 @@ fun AnatomicalMuscleMapCard(
             }
         }
 
-        if (!compact && (activation.primary.isNotEmpty() || activation.secondary.isNotEmpty())) {
-            Spacer(Modifier.height(10.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                activation.primary.forEach { mg ->
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = IronForgeOrange.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, IronForgeOrange.copy(alpha = 0.6f))
+        if (!compact && rankedMuscles.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+
+            if (overtrainedMuscles.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MuscleHeatOvertrainedBlack,
+                    border = BorderStroke(1.dp, MuscleHeatPeakRed),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        IronIcon(IronIconType.WARNING, "Overtraining alert", size = 15.dp, tint = MuscleHeatPeakRed)
                         Text(
-                            text = mg.label,
+                            text = "Overtraining Zone (${overtrainedMuscles.joinToString { it.label }}): Exceeds science MRV — deload or rest 48–72h.",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (colors.isDark) Color(0xFFFFC14D) else Color(0xFFB45309),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            color = Color.White,
+                            lineHeight = 15.sp
                         )
                     }
                 }
-                activation.secondary.forEach { mg ->
+                Spacer(Modifier.height(10.dp))
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (activation.isWeeklyVolume) "SCIENCE VOLUME (7-DAY SETS HIT)" else "SESSION VOLUME LOAD (SETS HIT)",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.7.sp,
+                    color = colors.secondaryText
+                )
+                Text(
+                    text = if (activation.isWeeklyVolume) "Target: 10–20/wk" else "Sweet spot: 3–8/session",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    color = colors.subtleText
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                rankedMuscles.take(6).forEach { mg ->
+                    val heat = activation.intensityOf(mg)
+                    val setsHit = activation.setsOf(mg)
+                    val zone = activation.zoneOf(mg)
+                    val heatColor = muscleHeatColor(heat, colors.isDark)
+                    val isBlack = zone == MuscleVolumeZone.OVERTRAINED
+                    val fillFraction = (setsHit / mrvCap).coerceIn(0.08f, 1f)
+
                     Surface(
-                        shape = RoundedCornerShape(999.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = colors.surfaceSubtle,
-                        border = BorderStroke(1.dp, colors.border)
+                        border = BorderStroke(
+                            1.dp,
+                            if (isBlack) MuscleHeatPeakRed else colors.border
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = mg.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.secondaryText,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(heatColor)
+                                            .then(
+                                                if (isBlack) Modifier.border(1.dp, MuscleHeatPeakRed, CircleShape)
+                                                else Modifier
+                                            )
+                                    )
+                                    Text(
+                                        text = mg.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.primaryText
+                                    )
+                                    Text(
+                                        text = "$setsHit sets",
+                                        fontFamily = IronMonoFont,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.secondaryText
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (isBlack) MuscleHeatOvertrainedBlack else heatColor.copy(alpha = 0.16f),
+                                    border = BorderStroke(
+                                        0.8.dp,
+                                        if (isBlack) MuscleHeatPeakRed else heatColor.copy(alpha = 0.65f)
+                                    )
+                                ) {
+                                    Text(
+                                        text = zone.shortLabel,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isBlack) Color.White else colors.primaryText,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(5.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.border.copy(alpha = 0.65f))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(fillFraction)
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(heatColor)
+                                )
+                            }
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = zone.scienceCue,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                color = colors.secondaryText
+                            )
+                        }
                     }
                 }
             }
@@ -333,24 +634,21 @@ fun AnatomicalMuscleMapCard(
 private fun AnatomicalBodyFigure(
     isFront: Boolean,
     activation: MuscleActivation,
+    isDark: Boolean,
     bodyShell: Color,
-    baseFill: Color,
     baseOutline: Color,
-    primaryColor: Color,
-    secondaryColor: Color,
-    activeOutline: Color,
     modifier: Modifier = Modifier
 ) {
-    fun muscleFill(mg: MuscleGroup): Color = when {
-        mg in activation.primary -> primaryColor
-        mg in activation.secondary -> secondaryColor
-        else -> baseFill
-    }
+    fun muscleFill(mg: MuscleGroup): Color = muscleHeatColor(activation.intensityOf(mg), isDark)
 
-    fun muscleStroke(mg: MuscleGroup): Color = when {
-        mg in activation.primary -> activeOutline
-        mg in activation.secondary -> primaryColor.copy(alpha = 0.55f)
-        else -> baseOutline
+    fun muscleStroke(mg: MuscleGroup): Color {
+        val intensity = activation.intensityOf(mg)
+        return when {
+            intensity >= 1.0f -> MuscleHeatPeakRed
+            intensity >= 0.75f -> Color(0xFFB91C1C)
+            intensity >= 0.45f -> Color(0xFFB45309)
+            else -> baseOutline
+        }
     }
 
     Canvas(modifier = modifier) {
@@ -400,7 +698,6 @@ private fun AnatomicalBodyFigure(
 
         if (isFront) {
             // --- FRONT ANATOMY ---
-            // Front Deltoids (Left & Right)
             drawSymmetricMuscle(w, h, muscleFill(MuscleGroup.FRONT_DELTS), muscleStroke(MuscleGroup.FRONT_DELTS), thin) { side ->
                 Path().apply {
                     val sx = if (side < 0) 0.25f else 0.75f
@@ -413,7 +710,6 @@ private fun AnatomicalBodyFigure(
                 }
             }
 
-            // Chest (Pectoralis Major Left & Right)
             drawSymmetricMuscle(w, h, muscleFill(MuscleGroup.CHEST), muscleStroke(MuscleGroup.CHEST), thin) { side ->
                 Path().apply {
                     val mid = if (side < 0) 0.49f else 0.51f
@@ -427,7 +723,6 @@ private fun AnatomicalBodyFigure(
                 }
             }
 
-            // Biceps (Left & Right upper arm)
             drawSymmetricMuscle(w, h, muscleFill(MuscleGroup.BICEPS), muscleStroke(MuscleGroup.BICEPS), thin) { side ->
                 val x = if (side < 0) w * 0.145f else w * 0.755f
                 Path().apply {
@@ -441,7 +736,6 @@ private fun AnatomicalBodyFigure(
                 }
             }
 
-            // Forearms (Left & Right lower arm)
             drawSymmetricMuscle(w, h, muscleFill(MuscleGroup.FOREARMS), muscleStroke(MuscleGroup.FOREARMS), thin) { side ->
                 val x = if (side < 0) w * 0.095f else w * 0.815f
                 Path().apply {
@@ -455,7 +749,6 @@ private fun AnatomicalBodyFigure(
                 }
             }
 
-            // Obliques (Left & Right waist)
             drawSymmetricMuscle(w, h, muscleFill(MuscleGroup.OBLIQUES), muscleStroke(MuscleGroup.OBLIQUES), thin) { side ->
                 Path().apply {
                     val outTop = if (side < 0) 0.31f else 0.69f
@@ -470,7 +763,6 @@ private fun AnatomicalBodyFigure(
                 }
             }
 
-            // Abs (Rectus Abdominis 6-pack sculpted blocks)
             val absFill = muscleFill(MuscleGroup.ABS)
             val absStroke = muscleStroke(MuscleGroup.ABS)
             for (row in 0 until 3) {
@@ -482,7 +774,6 @@ private fun AnatomicalBodyFigure(
                 drawRoundRect(absStroke, Offset(w * 0.509f, topY), Size(w * 0.076f, blockH), CornerRadius(w * 0.018f), style = thin)
             }
 
-            // Quads (Left & Right sculpted thighs)
             drawSymmetricMuscle(w, h, muscleFill(MuscleGroup.QUADS), muscleStroke(MuscleGroup.QUADS), thin) { side ->
                 Path().apply {
                     val outer = if (side < 0) 0.295f else 0.705f
@@ -498,7 +789,6 @@ private fun AnatomicalBodyFigure(
                 }
             }
 
-            // Lower legs / Calves visible from front
             drawSymmetricMuscle(w, h, muscleFill(MuscleGroup.CALVES), muscleStroke(MuscleGroup.CALVES), thin) { side ->
                 val x = if (side < 0) w * 0.325f else w * 0.565f
                 Path().apply {
@@ -513,7 +803,6 @@ private fun AnatomicalBodyFigure(
             }
         } else {
             // --- BACK ANATOMY ---
-            // Traps (Diamond upper back trapezius)
             val trapsPath = Path().apply {
                 moveTo(w * 0.50f, h * 0.135f)
                 lineTo(w * 0.67f, h * 0.185f)
@@ -524,7 +813,6 @@ private fun AnatomicalBodyFigure(
             drawPath(trapsPath, muscleFill(MuscleGroup.TRAPS))
             drawPath(trapsPath, muscleStroke(MuscleGroup.TRAPS), style = thin)
 
-            // Rear Deltoids (Left & Right)
             drawSymmetricMuscle(w, h, muscleFill(MuscleGroup.REAR_DELTS), muscleStroke(MuscleGroup.REAR_DELTS), thin) { side ->
                 Path().apply {
                     val ix = if (side < 0) 0.32f else 0.68f
@@ -536,7 +824,6 @@ private fun AnatomicalBodyFigure(
                 }
             }
 
-            // Upper Back / Rhomboids
             val upperBackPath = Path().apply {
                 moveTo(w * 0.35f, h * 0.22f)
                 lineTo(w * 0.65f, h * 0.22f)
@@ -547,7 +834,6 @@ private fun AnatomicalBodyFigure(
             drawPath(upperBackPath, muscleFill(MuscleGroup.UPPER_BACK))
             drawPath(upperBackPath, muscleStroke(MuscleGroup.UPPER_BACK), style = thin)
 
-            // Lats (Wide V-taper Latissimus Dorsi Left & Right)
             drawSymmetricMuscle(w, h, muscleFill(MuscleGroup.LATS), muscleStroke(MuscleGroup.LATS), thin) { side ->
                 Path().apply {
                     val out = if (side < 0) 0.27f else 0.73f
@@ -562,7 +848,6 @@ private fun AnatomicalBodyFigure(
                 }
             }
 
-            // Lower Back (Erector Spinae)
             val lowerBack = Path().apply {
                 addRoundRect(
                     androidx.compose.ui.geometry.RoundRect(
@@ -575,7 +860,6 @@ private fun AnatomicalBodyFigure(
             drawPath(lowerBack, muscleFill(MuscleGroup.LOWER_BACK))
             drawPath(lowerBack, muscleStroke(MuscleGroup.LOWER_BACK), style = thin)
 
-            // Triceps (Left & Right back of upper arm)
             drawSymmetricMuscle(w, h, muscleFill(MuscleGroup.TRICEPS), muscleStroke(MuscleGroup.TRICEPS), thin) { side ->
                 val x = if (side < 0) w * 0.145f else w * 0.755f
                 Path().apply {
@@ -589,7 +873,6 @@ private fun AnatomicalBodyFigure(
                 }
             }
 
-            // Forearms (Back)
             drawSymmetricMuscle(w, h, muscleFill(MuscleGroup.FOREARMS), muscleStroke(MuscleGroup.FOREARMS), thin) { side ->
                 val x = if (side < 0) w * 0.095f else w * 0.815f
                 Path().apply {
@@ -603,7 +886,6 @@ private fun AnatomicalBodyFigure(
                 }
             }
 
-            // Glutes (Left & Right)
             drawSymmetricMuscle(w, h, muscleFill(MuscleGroup.GLUTES), muscleStroke(MuscleGroup.GLUTES), thin) { side ->
                 val x = if (side < 0) w * 0.305f else w * 0.508f
                 Path().apply {
@@ -617,7 +899,6 @@ private fun AnatomicalBodyFigure(
                 }
             }
 
-            // Hamstrings (Left & Right)
             drawSymmetricMuscle(w, h, muscleFill(MuscleGroup.HAMSTRINGS), muscleStroke(MuscleGroup.HAMSTRINGS), thin) { side ->
                 val x = if (side < 0) w * 0.315f else w * 0.535f
                 Path().apply {
@@ -631,7 +912,6 @@ private fun AnatomicalBodyFigure(
                 }
             }
 
-            // Calves (Gastrocnemius diamond sculpted Left & Right)
             drawSymmetricMuscle(w, h, muscleFill(MuscleGroup.CALVES), muscleStroke(MuscleGroup.CALVES), thin) { side ->
                 Path().apply {
                     val cx = if (side < 0) 0.38f else 0.62f

@@ -19,15 +19,22 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
-class IronRepository(private val db: FirebaseFirestore) {
+class IronRepository(
+    private val db: FirebaseFirestore,
+    private val localStore: LocalIronSessionStore? = null
+) {
 
-    constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
+    constructor(context: Context, localUid: String? = null) : this(
+        db = FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        ),
+        localStore = localUid?.takeIf { it.startsWith("local_") }?.let { LocalIronSessionStore(context, it) }
     )
 
     private val auth = Firebase.auth
+
+    private val isLocalMode: Boolean
+        get() = auth.currentUser == null && localStore != null
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid?.takeIf { it.isNotBlank() }
@@ -53,6 +60,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     // --- 1. USER PROFILE & MONTHLY ROLLOVER ---
 
     fun observeUserProfile(): Flow<UserProfile?> = flow {
+        if (isLocalMode) {
+            emitAll(localStore!!.profile)
+            return@flow
+        }
         val uid = requireUserId()
         val path = "users/$uid"
         emitAll(
@@ -71,6 +82,10 @@ class IronRepository(private val db: FirebaseFirestore) {
         profile: UserProfile,
         isNewProfile: Boolean
     ): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.saveProfile(profile)
+            return Result.success(Unit)
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
@@ -294,6 +309,11 @@ class IronRepository(private val db: FirebaseFirestore) {
         if (profile.trophyMonthKey.isBlank() || profile.trophyMonthKey == nowKey) {
             return Result.success(Unit)
         }
+        if (isLocalMode) {
+            if (profile.monthlyTrophies > 0) localStore!!.addArchive(profile, currentRank)
+            localStore!!.saveProfile(profile.copy(monthlyTrophies = 0, trophyMonthKey = nowKey))
+            return Result.success(Unit)
+        }
         var path = "users/${profile.userId}/trophyArchives"
         return try {
             val uid = requireUserId()
@@ -328,6 +348,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     // --- 2. WORKOUT PLANS & LOGS ---
 
     fun observeWorkoutPlans(): Flow<List<WorkoutPlan>> = flow {
+        if (isLocalMode) {
+            emitAll(localStore!!.plans)
+            return@flow
+        }
         val uid = requireUserId()
         val path = "users/$uid/workoutPlans"
         emitAll(
@@ -347,6 +371,10 @@ class IronRepository(private val db: FirebaseFirestore) {
         exercises: List<ExercisePrescription>,
         sourceAuthorName: String? = null
     ): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.savePlan(title, splitType, daysPerWeek, focusDay, exercises, sourceAuthorName)
+            return Result.success(Unit)
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/workoutPlans"
         return try {
             val uid = requireUserId()
@@ -389,6 +417,10 @@ class IronRepository(private val db: FirebaseFirestore) {
         planId: String,
         exercises: List<ExercisePrescription>
     ): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.updatePlanExercises(planId, exercises)
+            return Result.success(Unit)
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/workoutPlans/$planId"
         return try {
             val uid = requireUserId()
@@ -421,6 +453,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     fun observeWorkoutLogs(): Flow<List<WorkoutLog>> = flow {
+        if (isLocalMode) {
+            emitAll(localStore!!.logs)
+            return@flow
+        }
         val uid = requireUserId()
         val path = "users/$uid/workoutLogs"
         emitAll(
@@ -441,8 +477,13 @@ class IronRepository(private val db: FirebaseFirestore) {
         totalSets: Int,
         prType: PrType,
         currentProfile: UserProfile,
-        previousLogs: List<WorkoutLog>
+        previousLogs: List<WorkoutLog>,
+        setType: String = SetTypeTag.NORMAL.name
     ): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.addLog(exerciseName, weightKg, reps, setNumber, totalSets, prType, currentProfile, previousLogs, setType)
+            return Result.success(Unit)
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/workoutLogs"
         return try {
             val uid = requireUserId()
@@ -466,6 +507,7 @@ class IronRepository(private val db: FirebaseFirestore) {
                 "trophiesAwarded" to trophies,
                 "monthKey" to monthKey,
                 "completed" to true,
+                "setType" to setType,
                 "createdAt" to FieldValue.serverTimestamp()
             )
             ref.set(payload).await()
@@ -483,6 +525,7 @@ class IronRepository(private val db: FirebaseFirestore) {
                 trophiesAwarded = trophies,
                 monthKey = monthKey,
                 completed = true,
+                setType = setType,
                 createdAt = com.google.firebase.Timestamp.now()
             )
             val upgrades = computeLiftUpgrades(listOf(simulatedNewLog) + previousLogs)
@@ -519,6 +562,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     // --- 3. ALLERGY-SAFE & CUSTOM MEALS ---
 
     fun observeMeals(): Flow<List<MealItem>> = flow {
+        if (isLocalMode) {
+            emitAll(localStore!!.meals)
+            return@flow
+        }
         val uid = requireUserId()
         val path = "users/$uid/meals"
         emitAll(
@@ -531,6 +578,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun replaceDailyMeals(meals: List<GeneratedMeal>): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.replaceMeals(meals)
+            return Result.success(Unit)
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/meals"
         return try {
             val uid = requireUserId()
@@ -584,6 +635,10 @@ class IronRepository(private val db: FirebaseFirestore) {
         ingredients: List<String>,
         eaten: Boolean = false
     ): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.addCustomMeal(mealSlot, title, description, calories, proteinG, carbsG, fatsG, waterMl, ingredients, eaten)
+            return Result.success(Unit)
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/meals"
         return try {
             val uid = requireUserId()
@@ -619,6 +674,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun deleteMeal(mealId: String): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.deleteMeal(mealId)
+            return Result.success(Unit)
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/meals/$mealId"
         return try {
             val uid = requireUserId()
@@ -635,6 +694,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun updateMealAfterSwap(mealId: String, swapped: GeneratedMeal): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.updateMealAfterSwap(mealId, swapped)
+            return Result.success(Unit)
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/meals/$mealId"
         return try {
             val uid = requireUserId()
@@ -665,6 +728,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun toggleMealEaten(mealId: String, eaten: Boolean): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.toggleMealEaten(mealId, eaten)
+            return Result.success(Unit)
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/meals/$mealId"
         return try {
             val uid = requireUserId()
@@ -688,6 +755,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     // --- 4. PROGRESS TIMELINE & TROPHY ARCHIVES ---
 
     fun observeProgressEntries(): Flow<List<ProgressEntry>> = flow {
+        if (isLocalMode) {
+            emitAll(localStore!!.progress)
+            return@flow
+        }
         val uid = requireUserId()
         val path = "users/$uid/progressEntries"
         emitAll(
@@ -705,6 +776,10 @@ class IronRepository(private val db: FirebaseFirestore) {
         photoUri: String?,
         note: String?
     ): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.addProgress(dateLabel, weightKg, photoUri, note)
+            return Result.success(Unit)
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/progressEntries"
         return try {
             val uid = requireUserId()
@@ -730,6 +805,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     fun observeTrophyArchives(): Flow<List<TrophyArchive>> = flow {
+        if (isLocalMode) {
+            emitAll(localStore!!.archives)
+            return@flow
+        }
         val uid = requireUserId()
         val path = "users/$uid/trophyArchives"
         emitAll(
@@ -744,6 +823,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     // --- 5. IRON ARENA LEADERBOARD (MOST IMPROVED LIFT), FOLLOWING, FEED & CHAT ---
 
     fun observePublicLeaderboard(): Flow<List<AthleteProfile>> = flow {
+        if (isLocalMode) {
+            emitAll(localStore!!.leaderboard)
+            return@flow
+        }
         val uid = requireUserId()
         val path = "athleteProfiles"
         emitAll(
@@ -768,6 +851,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     fun observeFollowing(): Flow<List<FollowingRelation>> = flow {
+        if (isLocalMode) {
+            emitAll(localStore!!.following)
+            return@flow
+        }
         val uid = requireUserId()
         val path = "users/$uid/following"
         emitAll(
@@ -779,6 +866,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun toggleFollow(target: AthleteProfile, currentlyFollowing: Boolean): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.toggleFollow(target, currentlyFollowing)
+            return Result.success(Unit)
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/following/${target.userId}"
         return try {
             val uid = requireUserId()
@@ -838,6 +929,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     fun observeArenaPosts(): Flow<List<ArenaPost>> = flow {
+        if (isLocalMode) {
+            emitAll(localStore!!.posts)
+            return@flow
+        }
         val uid = requireUserId()
         val path = "arenaPosts"
         emitAll(
@@ -867,6 +962,10 @@ class IronRepository(private val db: FirebaseFirestore) {
         splitTitle: String? = null,
         splitExercises: List<ExercisePrescription>? = null
     ): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.publishPost(authorName, postType, title, body, mediaUri, mediaType, exerciseName, liftDeltaKg, prWeightKg, prReps, trophiesAwarded, splitTitle, splitExercises)
+            return Result.success(Unit)
+        }
         var path = "arenaPosts"
         return try {
             val uid = requireUserId()
@@ -918,6 +1017,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun toggleLikePost(post: ArenaPost): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.toggleLike(post.id)
+            return Result.success(Unit)
+        }
         var path = "arenaPosts/${post.id}"
         return try {
             val uid = requireUserId()
@@ -947,6 +1050,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun incrementPostShare(post: ArenaPost): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.incrementShare(post.id)
+            return Result.success(Unit)
+        }
         var path = "arenaPosts/${post.id}"
         return try {
             requireUserId()
@@ -968,6 +1075,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     fun observePostComments(postId: String): Flow<List<ArenaComment>> = flow {
+        if (isLocalMode) {
+            emitAll(localStore!!.commentsByPost.map { it[postId].orEmpty() })
+            return@flow
+        }
         val uid = requireUserId()
         val path = "arenaPosts/$postId/comments"
         emitAll(
@@ -983,6 +1094,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun addComment(postId: String, authorName: String, text: String): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.addComment(postId, authorName, text)
+            return Result.success(Unit)
+        }
         var path = "arenaPosts/$postId/comments"
         return try {
             val uid = requireUserId()
@@ -1020,6 +1135,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     // --- 6. COMMUNITY CHANNELS & DIRECT MESSAGES ---
 
     fun observeCommunityChannels(): Flow<List<ChatChannel>> = flow {
+        if (isLocalMode) {
+            emitAll(localStore!!.channels.map { list -> list.filter { it.publicChannel } })
+            return@flow
+        }
         val uid = requireUserId()
         val path = "chatChannels"
         emitAll(
@@ -1035,6 +1154,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     fun observeDirectMessageChannels(): Flow<List<ChatChannel>> = flow {
+        if (isLocalMode) {
+            emitAll(localStore!!.channels.map { list -> list.filter { !it.publicChannel } })
+            return@flow
+        }
         val uid = requireUserId()
         val path = "chatChannels"
         emitAll(
@@ -1057,6 +1180,9 @@ class IronRepository(private val db: FirebaseFirestore) {
         publicChannel: Boolean,
         memberUids: List<String>
     ): Result<String> {
+        if (isLocalMode) {
+            return Result.success(localStore!!.createOrOpenChannel(channelId, name, channelType, publicChannel, memberUids))
+        }
         var path = "chatChannels/$channelId"
         return try {
             val uid = requireUserId()
@@ -1089,6 +1215,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     fun observeMessages(channel: ChatChannel): Flow<List<ChatMessage>> = flow {
+        if (isLocalMode) {
+            emitAll(localStore!!.messagesByChannel.map { it[channel.id].orEmpty() })
+            return@flow
+        }
         val uid = requireUserId()
         val path = "chatChannels/${channel.id}/messages"
         val baseQuery = db.collection("chatChannels").document(channel.id).collection("messages")
@@ -1108,6 +1238,10 @@ class IronRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun sendMessage(channel: ChatChannel, senderName: String, text: String): Result<Unit> {
+        if (isLocalMode) {
+            localStore!!.sendMessage(channel, senderName, text)
+            return Result.success(Unit)
+        }
         var path = "chatChannels/${channel.id}/messages"
         return try {
             val uid = requireUserId()
