@@ -1,6 +1,6 @@
 <div align="center">
 
-  <img src="assets/Image.jpeg" alt="IRON — Forge Your Body. Fuel Your Potential." width="100%" />
+ <img src="Image.jpeg" alt="IRON — Forge Your Body. Fuel Your Potential." width="100%" />
 
   <br />
 
