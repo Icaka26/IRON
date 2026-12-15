@@ -10,13 +10,13 @@
 
   <p>
     <a href="#getting-started">
-      <img src="https://img.shields.io/badge/Platform-iOS%20%7C%20Android-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Platform" />
+      <img src="https://img.shields.io/badge/Platform-iOS%20%7C%20Android%20%7C%20Web-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Platform" />
     </a>
-    <a href="#roadmap">
-      <img src="https://img.shields.io/badge/Status-Active%20Development-4B5563?style=for-the-badge" alt="Status" />
+    <a href="#wearable-companion-apps">
+      <img src="https://img.shields.io/badge/Wearables-Apple%20Watch%20%7C%20Wear%20OS-4B5563?style=for-the-badge&logo=smartwatch&logoColor=white" alt="Wearables" />
     </a>
-    <a href="#wearable-ecosystem-sync">
-      <img src="https://img.shields.io/badge/Sync-HealthKit%20%7C%20Wearables-8E8E93?style=for-the-badge&logo=heart&logoColor=111111" alt="Wearable Sync" />
+    <a href="#muscle-intensity-heatmap">
+      <img src="https://img.shields.io/badge/Analytics-Muscle%20Heatmaps-8E8E93?style=for-the-badge" alt="Muscle Heatmaps" />
     </a>
     <a href="LICENSE">
       <img src="https://img.shields.io/badge/License-MIT-E5E7EB?style=for-the-badge" alt="License" />
@@ -25,8 +25,9 @@
 
   <p>
     <a href="#overview">Overview</a> •
-    <a href="#core-features">Features</a> •
-    <a href="#project-structure">Architecture</a> •
+    <a href="#product-showcase">Showcase</a> •
+    <a href="#core-modules">Modules</a> •
+    <a href="#application-architecture">Architecture</a> •
     <a href="#getting-started">Installation</a> •
     <a href="#roadmap">Roadmap</a>
   </p>
@@ -37,80 +38,81 @@
 
 ## Overview
 
-**IRON** is a monochrome, distraction-free mobile platform that connects **progressive strength logging**, **anatomical muscle fatigue heatmaps**, **allergy-aware macro nutrition**, and **wearable recovery metrics** in a single unified experience.
-
-Instead of splitting workouts, nutrition calculators, and step/sleep tracking across disconnected apps, IRON feeds your logged training volume directly into recovery insights and daily calorie targets.
+**IRON** is a high-contrast monochrome strength-training and nutrition platform inspired by modern workout trackers—combining **real-time set logging**, **progression analytics**, **green-to-red-to-black muscle fatigue heatmaps**, **allergy-aware AI meal plans**, **smartwatch companions**, and a **monthly competitive arena** in one ecosystem.
 
 ---
 
-## Core Features
+## Product Showcase
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>🏋️ Strength & Workout Logger</h3>
-      <ul>
-        <li><strong>Granular Set Tagging:</strong> Tag sets as <code>Warm-up</code>, <code>Working</code>, <code>Drop Set</code>, or <code>Failure</code> for accurate volume analytics.</li>
-        <li><strong>Built-In Plate Calculator:</strong> Instant per-side barbell plate breakdown for any target load.</li>
-        <li><strong>Live Progressive Overload:</strong> View previous session weights, reps, and volume directly inside the active workout logger.</li>
-      </ul>
-    </td>
-    <td width="50%" valign="top">
-      <h3>🔥 Muscle Intensity Heatmaps</h3>
-      <ul>
-        <li><strong>Green → Red → Black Spectrum:</strong> Visualizes real-time muscle activation from fresh/recovered (green) to high load (red) and peak fatigue (black).</li>
-        <li><strong>Primary & Secondary Tracking:</strong> Automatically distributes fractional set volume across synergist muscle groups.</li>
-      </ul>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>🥗 AI Splits & Allergy-Safe Nutrition</h3>
-      <ul>
-        <li><strong>Phase-Based Macro Engine:</strong> Dynamic targets for <em>Aggressive Cut</em>, <em>Cut</em>, <em>Maintenance</em>, <em>Lean Bulk</em>, and <em>Bulk</em>.</li>
-        <li><strong>Allergy Filtering:</strong> Generates meal plans excluding nuts, dairy, gluten, or custom allergens.</li>
-        <li><strong>Adaptive Split Builder:</strong> Custom multi-day routines built around your weekly schedule and weak points.</li>
-      </ul>
-    </td>
-    <td width="50%" valign="top">
-      <h3>⌚ Wearables & Monthly Arena</h3>
-      <ul>
-        <li><strong>Apple Watch & Health Sync:</strong> Automatic step count, heart rate, and sleep tracking to contextualize recovery.</li>
-        <li><strong>Workout Sharing:</strong> Share completed sessions, PR milestones, and custom splits with friends.</li>
-        <li><strong>Monthly Trophy Reset:</strong> Compete on consistency and volume leaderboards with trophies that reset every month.</li>
-      </ul>
-    </td>
-  </tr>
-</table>
+<div align="center">
+  <img src="assets/showcase.png" alt="IRON Product Showcase — Workout Logger, Exercise Analytics, Wearable Sync, and Arena & Nutrition" width="100%" />
+</div>
 
 ---
 
-## Brand & Design System
+## Core Modules
 
-IRON uses a high-contrast monochrome interface so muscle intensity gradients stand out without visual clutter:
+### 1. Active Workout Logger
+* **Granular Set Tagging:** Classify every row as `W` (**Warm-up**), numbered **Working Sets**, `D` (**Drop Set**), or `F` (**Failure**) with one-tap checkmarks and live volume totals.
+* **Built-In Plate Calculator:** Automatically calculates per-side barbell plate loadouts for any target weight.
+* **Rest Timer & Exercise Notes:** Per-exercise rest countdowns (`1min 30s`) and pinned form cues right above your set rows.
 
-| Role | Token | Hex | Usage |
+### 2. Exercise Analytics & Muscle Fatigue Heatmap
+* **Progression Charts:** Track **Heaviest Weight**, **Estimated 1RM**, and **Best Set Volume** across 3-month, 6-month, and all-time windows.
+* **Green → Red → Black Body Heatmap:** Maps accumulated weekly training stress onto front and back anatomy—transitioning from **Green** (recovered/fresh) to **Red** (high load) to **Black** (peak fatigue).
+
+### 3. AI Training Splits & Allergy-Safe Nutrition
+* **Goal-Driven Macro Engine:** Dynamic daily calorie, protein, carb, and fat targets for **Aggressive Cut**, **Cut**, **Maintenance**, **Lean Bulk**, and **Bulk** phases.
+* **Allergy & Exclusion Filtering:** Builds structured meal plans with one-tap toggles for **Nut-Free**, **Dairy-Free**, **Gluten-Free**, and custom food exclusions.
+* **AI Split Generator:** Creates custom multi-day training routines tailored to your weekly gym frequency and muscle priorities.
+
+### 4. Apple Watch & Fitness Band Sync
+* **Wrist Workout Control:** Log weights, reps, rest timers, and heart rate directly from **Apple Watch** or **Wear OS / fitness bands**.
+* **Health & Recovery Sync:** Imports daily step counts and sleep metrics to contextualize recovery and energy expenditure.
+
+### 5. Community Arena & Web Dashboard
+* **Social Workout Feed:** Share completed sessions, comment on friends' PRs, and copy community routines.
+* **Monthly Resetting Leaderboard:** Earn trophies and rank tiers (`Bronze` → `Silver` → `Gold` → `Iron`) on a leaderboard that resets every month.
+* **Desktop Analytics View:** Full-screen calendar consistency tracker, weekly volume bar charts, and routine builder.
+
+---
+
+## Brand & Color Tokens
+
+| Role | Token | Value | Usage |
 | :--- | :--- | :--- | :--- |
-| **Primary Ink** | `Dark Iron` | `#111111` | Primary typography, anvil mark, active controls |
-| **Canvas** | `Pure White` | `#FFFFFF` | Card surfaces, clean backgrounds |
-| **Secondary UI** | `Slate Gray` | `#8E8E93` | Borders, metadata, inactive navigation |
-| **Heatmap Scale** | `Intensity` | `#22C55E` → `#EF4444` → `#111111` | Recovered (`Green`) → High Load (`Red`) → Max Fatigue (`Black`) |
+| **Primary Ink** | `Dark Iron` | `#111111` | Anvil logo, primary typography, active buttons & checkmarks |
+| **Surface** | `Pure White` | `#FFFFFF` | Cards, workout rows, modal sheets |
+| **Muted UI** | `Slate Gray` | `#8E8E93` | Secondary labels, borders, inactive tabs |
+| **Fatigue Scale** | `Heatmap` | `#22C55E` → `#EF4444` → `#111111` | Fresh (`Green`) → High Load (`Red`) → Max Fatigue (`Black`) |
 
 ---
 
-## Project Structure
+## Application Architecture
 
 ```text
 Iron/
 ├── assets/
-│   ├── banner.png           # Repository header banner
-│   └── icons/               # Custom monochrome UI & anatomical SVG icons
+│   ├── banner.png                  # Repository header banner
+│   ├── showcase.png                # 4-card product feature showcase
+│   └── icons/                      # Custom monochrome anvil & UI icon library
 ├── src/
-│   ├── components/          # Plate calculator, muscle heatmap, set tag badges
-│   ├── navigation/          # Tab & stack routing
-│   ├── screens/             # Workout Log, Nutrition & Macros, Arena, Profile
-│   ├── services/            # AI split/meal generator, HealthKit & wearable sync
-│   ├── store/               # Local state & offline workout persistence
-│   └── utils/               # Macro equations, barbell plate math, volume scoring
-├── .env.example             # Environment variable template
+│   ├── components/
+│   │   ├── workout/                # SetRow (W/1/D/F), PlateCalculator, RestTimer
+│   │   ├── analytics/              # ProgressionChart, MuscleHeatmap (Green→Red→Black)
+│   │   ├── nutrition/              # MacroRings, AllergyFilterPills, MealCard
+│   │   └── social/                 # WorkoutPostCard, CommentThread, TrophyBadge
+│   ├── screens/
+│   │   ├── LogWorkoutScreen        # Active session timer, exercise cards, set logging
+│   │   ├── ExerciseDetailScreen    # Summary, History, How-To, Exercise Leaderboard
+│   │   ├── NutritionScreen         # AI meal planner, macro targets, allergy settings
+│   │   ├── ArenaScreen             # Social feed & monthly-resetting trophy rankings
+│   │   └── ProfileScreen           # Calendar streak, volume stats, wearable sync
+│   ├── services/
+│   │   ├── aiService               # Custom split & allergy-aware meal plan generation
+│   │   ├── healthSyncService       # Apple Watch / HealthKit / Wear OS steps & sleep
+│   │   └── apiClient               # Auth, workouts, leaderboards, and cloud sync
+│   ├── store/                      # Offline-first state management & local cache
+│   └── utils/                      # 1RM formulas, barbell plate math, fatigue scoring
+├── .env.example                    # Environment variable template
 └── README.md
