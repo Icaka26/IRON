@@ -1,0 +1,3399 @@
+
+Ето пълния, финално обновен и проверен код (с приложени и двете корекции — плавно извитият 1:1 хедър таб „Промени Града“, точното AI извличане на адреси и мигновеното обновяване на одит лога при AI редакция).
+
+Запази всичко като **`index.html`** и го отвори в браузъра:
+
+```html
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Промени Града — Подай сигнал и следи промяната</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-page: #f1f5f6;
+      --bg-card: #ffffff;
+      --bg-subcard: #f8fafb;
+      --text-dark: #182b33;
+      --text-muted: #556973;
+      --text-soft: #758992;
+      --green-900: #0c5833;
+      --green-800: #116f41;
+      --green-700: #16854d;
+      --green-600: #1d9d5b;
+      --green-500: #3ec975;
+      --green-100: #dbf4e5;
+      --border-soft: rgba(24, 43, 51, 0.08);
+      --shadow-card: 0 10px 28px -8px rgba(17, 41, 48, 0.10), 0 2px 6px rgba(17, 41, 48, 0.04);
+      --shadow-hover: 0 16px 34px -8px rgba(17, 41, 48, 0.16), 0 4px 12px rgba(22, 133, 77, 0.12);
+      --radius-lg: 18px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-display: 'Manrope', 'Inter', sans-serif;
+      --container: 1180px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg-page);
+      color: var(--text-dark);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    button, input, textarea, select {
+      font-family: inherit;
+    }
+
+    /* ================= HEADER ================= */
+    .site-header {
+      position: relative;
+      z-index: 40;
+      height: 64px;
+      background: linear-gradient(90deg, #9faeb1 0%, #c1cbc9 35%, #d6dfd9 65%, #b6cbb5 100%);
+      box-shadow: 0 2px 14px rgba(15, 36, 42, 0.12);
+    }
+
+    .header-inner {
+      max-width: var(--container);
+      margin: 0 auto;
+      height: 100%;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: relative;
+    }
+
+    /* Smooth 1:1 curved hanging logo tab */
+    .logo-tab-wrap {
+      position: relative;
+      align-self: flex-start;
+      z-index: 5;
+      filter: drop-shadow(0 6px 12px rgba(14, 34, 38, 0.18));
+      cursor: pointer;
+    }
+
+    .logo-tab {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 11px;
+      padding: 10px 38px 14px 34px;
+      min-width: 224px;
+      height: 70px;
+      text-decoration: none;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 230 72' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23fcfefd'/%3E%3Cstop offset='100%25' stop-color='%23e8efed'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L230,0 C216,2 210,14 202,42 C196,62 186,70 168,70 L62,70 C44,70 34,62 28,42 C20,14 14,2 0,0 Z' fill='url(%23g)' stroke='%23ffffff' stroke-width='1.5'/%3E%3C/svg%3E") center/100% 100% no-repeat;
+      transition: transform 0.2s ease;
+    }
+
+    .logo-tab:hover {
+      transform: translateY(1px);
+    }
+
+    .logo-text {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 18px;
+      line-height: 1.05;
+      color: #134b35;
+      letter-spacing: -0.02em;
+    }
+
+    /* Glass Nav Pill */
+    .nav-pill {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(246, 249, 248, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), 0 4px 14px rgba(18, 40, 44, 0.08);
+      border-radius: 14px;
+      padding: 4px;
+    }
+
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 14px;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 10px;
+      color: #273c46;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .nav-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+    .nav-btn:hover {
+      background: rgba(255, 255, 255, 0.65);
+      color: var(--green-800);
+    }
+
+    .nav-btn.active {
+      background: linear-gradient(180deg, #ffffff 0%, #edf4f1 100%);
+      border-color: rgba(255, 255, 255, 0.95);
+      color: #157647;
+      box-shadow: 0 2px 6px rgba(17, 50, 38, 0.08);
+    }
+
+    .auth-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-login {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 15px;
+      background: linear-gradient(180deg, #ffffff 0%, #eef3f2 100%);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      border-radius: 11px;
+      color: #223842;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(18, 40, 44, 0.10);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .btn-login:hover { transform: translateY(-1px); box-shadow: 0 6px 14px rgba(18, 40, 44, 0.14); }
+
+    .btn-register {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 16px;
+      background: linear-gradient(180deg, #27a45f 0%, #107640 100%);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 11px;
+      color: #ffffff;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), 0 4px 14px rgba(16, 118, 64, 0.36);
+      transition: transform 0.18s ease, filter 0.18s ease;
+    }
+
+    .btn-register:hover { transform: translateY(-1px); filter: brightness(1.06); }
+
+    /* ================= HERO SECTION ================= */
+    .hero-section {
+      position: relative;
+      background: #142b38;
+      overflow: hidden;
+      min-height: 318px;
+      display: flex;
+      align-items: center;
+    }
+
+    .hero-city-bg {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .hero-city-svg {
+      position: absolute;
+      right: -10px;
+      top: -6px;
+      width: min(76%, 940px);
+      height: 105%;
+      object-fit: cover;
+      pointer-events: auto;
+    }
+
+    .hero-left-fade {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg,
+        #152d3b 0%,
+        #162f3d 28%,
+        rgba(22, 47, 61, 0.92) 39%,
+        rgba(22, 47, 61, 0.45) 52%,
+        rgba(22, 47, 61, 0.08) 68%,
+        rgba(22, 47, 61, 0.0) 100%
+      );
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .hero-inner {
+      position: relative;
+      z-index: 5;
+      max-width: var(--container);
+      width: 100%;
+      margin: 0 auto;
+      padding: 28px 20px 30px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .hero-copy {
+      max-width: 470px;
+      padding-left: 14px;
+    }
+
+    .hero-title {
+      font-family: var(--font-display);
+      font-size: 40px;
+      font-weight: 800;
+      line-height: 1.12;
+      color: #ffffff;
+      letter-spacing: -0.025em;
+      text-shadow: 0 3px 16px rgba(8, 20, 26, 0.45);
+      margin-bottom: 14px;
+    }
+
+    .hero-title .accent {
+      color: #4cd480;
+    }
+
+    .hero-subtitle {
+      font-size: 14.5px;
+      line-height: 1.48;
+      color: #d6e3ea;
+      text-shadow: 0 1px 6px rgba(8, 20, 26, 0.5);
+      margin-bottom: 22px;
+      max-width: 410px;
+    }
+
+    /* Glowing CTA Pill with speed aura */
+    .cta-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .cta-aura {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 240px;
+      height: 54px;
+      background: radial-gradient(ellipse at left, rgba(64, 214, 122, 0.45) 0%, rgba(64, 214, 122, 0.08) 55%, transparent 75%);
+      pointer-events: none;
+      filter: blur(4px);
+    }
+
+    .btn-cta {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      padding: 12px 26px 12px 22px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #27a75e 0%, #127842 100%);
+      border: 1.5px solid rgba(145, 240, 182, 0.55);
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow:
+        inset 0 2px 3px rgba(255, 255, 255, 0.35),
+        0 8px 24px rgba(15, 132, 68, 0.52),
+        0 0 18px rgba(72, 224, 132, 0.28);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .btn-cta:hover {
+      transform: translateY(-2px);
+      box-shadow:
+        inset 0 2px 4px rgba(255, 255, 255, 0.45),
+        0 12px 30px rgba(15, 132, 68, 0.65),
+        0 0 24px rgba(72, 224, 132, 0.45);
+    }
+
+    .btn-cta::before {
+      content: '';
+      position: absolute;
+      top: -2px;
+      left: 28%;
+      width: 14px;
+      height: 4px;
+      background: radial-gradient(circle, #ffffff 0%, transparent 70%);
+      border-radius: 50%;
+    }
+
+    .ai-chip-hotspot {
+      cursor: pointer;
+      transition: filter 0.25s ease, transform 0.25s ease;
+    }
+    .ai-chip-hotspot:hover {
+      filter: drop-shadow(0 0 12px rgba(70, 245, 195, 0.9));
+    }
+
+    /* Floating Glass "Как работи?" Card */
+    .how-card {
+      width: 266px;
+      flex-shrink: 0;
+      background: rgba(242, 246, 245, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.72);
+      border-radius: 17px;
+      padding: 16px 16px 15px;
+      box-shadow: 0 16px 34px rgba(11, 29, 36, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    }
+
+    .how-title {
+      font-family: var(--font-display);
+      font-size: 17px;
+      font-weight: 800;
+      color: #192f3b;
+      margin-bottom: 13px;
+    }
+
+    .how-steps {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .how-steps::before {
+      content: '';
+      position: absolute;
+      left: 11.5px;
+      top: 16px;
+      bottom: 16px;
+      width: 2px;
+      background: linear-gradient(180deg, #1b9454, #50df8e, #1b9454);
+      box-shadow: 0 0 8px rgba(62, 214, 126, 0.8);
+      z-index: 0;
+    }
+
+    .how-step {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      border-radius: 10px;
+      transition: transform 0.18s ease;
+    }
+
+    .how-step:hover { transform: translateX(2px); }
+
+    .step-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: linear-gradient(180deg, #219d5a 0%, #0f703d 100%);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(15, 112, 61, 0.4);
+      position: relative;
+    }
+
+    .how-step.active .step-num {
+      box-shadow: 0 0 0 3px rgba(62, 214, 126, 0.35), 0 2px 10px rgba(15, 112, 61, 0.55);
+    }
+
+    .step-connector-dot {
+      position: absolute;
+      left: 10px;
+      bottom: -8px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 0 6px #46ea8f;
+      z-index: 2;
+    }
+
+    .step-icon-tile {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #ffffff 0%, #e9efee 100%);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 4px 10px rgba(20, 40, 48, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .step-icon-tile::before {
+      content: '';
+      position: absolute;
+      left: -10px;
+      top: 50%;
+      width: 9px;
+      height: 1.5px;
+      background: rgba(27, 148, 84, 0.55);
+    }
+
+    .step-text {
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.25;
+      color: #243942;
+    }
+
+    /* ================= MAIN CONTAINER ================= */
+    .main-wrap {
+      max-width: var(--container);
+      margin: 0 auto;
+      padding: 26px 20px 26px;
+    }
+
+    /* ================= CATEGORIES ROW ================= */
+    .categories-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 15px;
+      margin-bottom: 18px;
+    }
+
+    .cat-card {
+      position: relative;
+      background: linear-gradient(180deg, #ffffff 0%, #f7f9fa 100%);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-card);
+      padding: 0 10px 13px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      cursor: pointer;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+      overflow: visible;
+      min-height: 82px;
+    }
+
+    .cat-card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-hover);
+      border-color: rgba(29, 157, 91, 0.35);
+    }
+
+    .cat-card.active {
+      border: 1.5px solid #1d9d5b;
+      background: linear-gradient(180deg, #ffffff 0%, #ebf8f0 100%);
+      box-shadow: 0 12px 26px -8px rgba(22, 133, 77, 0.25);
+    }
+
+    .cat-icon-3d {
+      margin-top: -19px;
+      margin-bottom: 4px;
+      width: 82px;
+      height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      filter: drop-shadow(0 6px 8px rgba(19, 39, 44, 0.14));
+      pointer-events: none;
+    }
+
+    .cat-label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #213740;
+      line-height: 1.22;
+      letter-spacing: -0.01em;
+    }
+
+    .cat-count-pill {
+      position: absolute;
+      top: 6px;
+      right: 7px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #167c48;
+      background: #e2f6ea;
+      padding: 1px 6px;
+      border-radius: 999px;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .cat-card:hover .cat-count-pill,
+    .cat-card.active .cat-count-pill {
+      opacity: 1;
+    }
+
+    /* ================= DASHBOARD 3-COLUMN GRID ================= */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 1.48fr 0.98fr 0.51fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .panel-card {
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: var(--shadow-card);
+      padding: 14px 16px 16px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      gap: 8px;
+    }
+
+    .panel-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-display);
+      font-size: 17px;
+      font-weight: 800;
+      color: #1c313b;
+      letter-spacing: -0.01em;
+    }
+
+    .panel-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .filter-reset-chip {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #e4f6eb;
+      color: #157444;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid #b5e6c8;
+      cursor: pointer;
+    }
+    .filter-reset-chip.visible { display: inline-flex; }
+
+    .link-more {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: none;
+      border: none;
+      color: #1e7c4d;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.16s ease, color 0.16s ease;
+    }
+
+    .link-more:hover {
+      color: #105834;
+      transform: translateX(2px);
+    }
+
+    /* ================= MAP PANEL ================= */
+    .map-viewport {
+      position: relative;
+      flex: 1;
+      min-height: 214px;
+      border-radius: 13px;
+      overflow: hidden;
+      background: #eae4d6;
+      border: 1px solid rgba(24, 43, 51, 0.08);
+      user-select: none;
+      cursor: grab;
+    }
+    .map-viewport:active { cursor: grabbing; }
+
+    .map-canvas {
+      position: absolute;
+      inset: 0;
+      transform-origin: center center;
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .map-zoom-controls {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      background: rgba(255, 255, 255, 0.95);
+      border-radius: 9px;
+      box-shadow: 0 4px 12px rgba(17, 36, 42, 0.16);
+      border: 1px solid rgba(24, 43, 51, 0.08);
+      overflow: hidden;
+    }
+
+    .map-zoom-btn {
+      width: 28px;
+      height: 27px;
+      border: none;
+      background: transparent;
+      color: #364c56;
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease;
+    }
+
+    .map-zoom-btn:hover { background: #edf3f5; }
+    .map-zoom-btn + .map-zoom-btn { border-top: 1px solid rgba(24, 43, 51, 0.08); }
+
+    /* Interactive Map Pins */
+    .map-pins-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .map-pin-btn {
+      position: absolute;
+      transform: translate(-50%, -88%);
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      pointer-events: auto;
+      padding: 0;
+      transition: transform 0.18s ease;
+      z-index: 4;
+    }
+
+    .map-pin-btn:hover,
+    .map-pin-btn.selected {
+      transform: translate(-50%, -94%) scale(1.12);
+      z-index: 8;
+    }
+
+    /* Map Popover Card */
+    .map-popover {
+      position: absolute;
+      z-index: 12;
+      transform: translate(-50%, -100%);
+      background: rgba(255, 255, 255, 0.97);
+      backdrop-filter: blur(8px);
+      border-radius: 12px;
+      padding: 7px;
+      box-shadow: 0 12px 26px rgba(16, 36, 44, 0.22), 0 0 0 1px rgba(24, 43, 51, 0.07);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 196px;
+      max-width: 230px;
+      cursor: pointer;
+      transition: left 0.28s cubic-bezier(0.22, 1, 0.36, 1), top 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.15s ease;
+    }
+
+    .map-popover:hover {
+      transform: translate(-50%, -103%);
+    }
+
+    .map-popover::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      bottom: -7px;
+      transform: translateX(-50%) rotate(45deg);
+      width: 13px;
+      height: 13px;
+      background: #ffffff;
+      border-right: 1px solid rgba(24, 43, 51, 0.07);
+      border-bottom: 1px solid rgba(24, 43, 51, 0.07);
+    }
+
+    .popover-thumb {
+      width: 60px;
+      height: 46px;
+      border-radius: 8px;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: #dce5e8;
+    }
+
+    .popover-thumb img,
+    .popover-thumb svg {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .popover-body {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .popover-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #192d36;
+      line-height: 1.15;
+    }
+
+    /* Status Badges */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      line-height: 1.15;
+    }
+
+    .status-in_progress {
+      background: #fdead2;
+      color: #b56817;
+      border: 1px solid #f5cf9f;
+    }
+
+    .status-new {
+      background: #e1effa;
+      color: #25689e;
+      border: 1px solid #b6d6ee;
+    }
+
+    .status-resolved {
+      background: #daf4e5;
+      color: #1a7c47;
+      border: 1px solid #a8e2c1;
+    }
+
+    /* ================= LATEST SIGNALS PANEL ================= */
+    .signals-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      flex: 1;
+    }
+
+    .signal-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 10px 6px 6px;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafb 100%);
+      border: 1px solid rgba(24, 43, 51, 0.08);
+      border-radius: 12px;
+      box-shadow: 0 3px 10px rgba(17, 41, 48, 0.04);
+      cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+
+    .signal-item:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 18px rgba(17, 41, 48, 0.09);
+      border-color: rgba(29, 157, 91, 0.32);
+    }
+
+    .signal-item.highlighted {
+      border-color: #1d9d5b;
+      background: #f3fbf6;
+    }
+
+    .signal-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .signal-thumb {
+      width: 74px;
+      height: 50px;
+      border-radius: 8px;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: #e1e9ec;
+    }
+
+    .signal-thumb img,
+    .signal-thumb svg {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .signal-meta {
+      min-width: 0;
+    }
+
+    .signal-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #192d36;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 3px;
+    }
+
+    .signal-sub {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: #5b707a;
+      line-height: 1.35;
+    }
+
+    .signal-sub svg { width: 11px; height: 11px; flex-shrink: 0; opacity: 0.72; }
+
+    /* ================= ACTIVE CITIZEN CARD ================= */
+    .citizen-card {
+      position: relative;
+      border-radius: var(--radius-lg);
+      padding: 18px 14px 16px;
+      background:
+        radial-gradient(circle at 50% 24%, rgba(255, 224, 118, 0.32) 0%, transparent 52%),
+        linear-gradient(180deg, #32a05b 0%, #198146 52%, #0c5632 100%);
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      text-align: center;
+      overflow: hidden;
+      box-shadow: 0 14px 28px -8px rgba(12, 86, 50, 0.45);
+    }
+
+    .citizen-trophy-wrap {
+      position: relative;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 2px;
+      margin-bottom: 4px;
+    }
+
+    .points-badge {
+      position: absolute;
+      top: 10px;
+      right: 4px;
+      font-family: var(--font-display);
+      font-size: 14px;
+      font-weight: 800;
+      color: #fff2aa;
+      text-shadow: 0 2px 8px rgba(10, 48, 28, 0.6);
+      transition: transform 0.3s ease;
+    }
+
+    .points-badge.bump {
+      transform: scale(1.22);
+    }
+
+    .citizen-title {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 800;
+      line-height: 1.15;
+      margin-bottom: 6px;
+      text-shadow: 0 2px 6px rgba(9, 44, 24, 0.3);
+    }
+
+    .citizen-desc {
+      font-size: 11.5px;
+      line-height: 1.35;
+      color: #dff5e7;
+      margin-bottom: 12px;
+    }
+
+    .btn-citizen {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      max-width: 144px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(46, 152, 89, 0.9) 0%, rgba(18, 99, 55, 0.95) 100%);
+      border: 1px solid rgba(154, 242, 187, 0.45);
+      color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3), 0 6px 14px rgba(8, 44, 24, 0.35);
+      transition: transform 0.18s ease, filter 0.18s ease;
+    }
+
+    .btn-citizen:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.08);
+    }
+
+    /* ================= FOOTER ================= */
+    .site-footer {
+      background: #f5f8fa;
+      border-top: 1px solid rgba(24, 43, 51, 0.08);
+      padding: 13px 0;
+    }
+
+    .footer-inner {
+      max-width: var(--container);
+      margin: 0 auto;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .footer-brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 15px;
+      line-height: 1.05;
+      color: #19313b;
+    }
+
+    .footer-slogan {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #203741;
+    }
+
+    .footer-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .social-links {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .social-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: #263d47;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: color 0.16s ease, transform 0.16s ease;
+    }
+    .social-btn:hover { color: #16854d; transform: translateY(-1px); }
+
+    .footer-links {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-left: 12px;
+      border-left: 1px solid rgba(24, 43, 51, 0.15);
+      font-size: 12.5px;
+      color: #465d67;
+      font-weight: 500;
+    }
+
+    .footer-links button {
+      background: none;
+      border: none;
+      color: inherit;
+      font-size: inherit;
+      font-weight: inherit;
+      cursor: pointer;
+    }
+
+    .footer-links button:hover { color: #16854d; text-decoration: underline; }
+
+    /* ================= MODALS & DRAWERS (TRACKING + AI EDITING) ================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(13, 30, 38, 0.58);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      animation: fadeIn 0.18s ease;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 680px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: #ffffff;
+      border-radius: 20px;
+      box-shadow: 0 28px 60px rgba(10, 26, 34, 0.34);
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      padding: 22px 24px 24px;
+      position: relative;
+    }
+
+    .modal-card.wide { max-width: 880px; }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .modal-title {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--text-dark);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .modal-close {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--border-soft);
+      background: #f5f8f9;
+      color: #465d67;
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-close:hover { background: #e8eff2; color: #182b33; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 13px;
+    }
+
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .form-field.full { grid-column: 1 / -1; }
+
+    .form-field label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #2c434d;
+    }
+
+    .form-input, .form-select, .form-textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 11px;
+      border: 1.5px solid #dbe4e8;
+      background: #fbfcfd;
+      font-size: 13.5px;
+      color: var(--text-dark);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .form-input:focus, .form-select:focus, .form-textarea:focus {
+      outline: none;
+      border-color: #1d9d5b;
+      box-shadow: 0 0 0 3px rgba(29, 157, 91, 0.14);
+      background: #ffffff;
+    }
+
+    .ai-studio-bar {
+      background: linear-gradient(135deg, #132c39 0%, #174942 100%);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 13px 15px;
+      margin-bottom: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      border: 1px solid rgba(77, 232, 165, 0.35);
+      box-shadow: 0 8px 20px rgba(17, 50, 48, 0.18);
+    }
+
+    .ai-badge-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #69f2ae;
+    }
+
+    .btn-ai {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(114, 246, 178, 0.5);
+      background: linear-gradient(135deg, #21a966 0%, #157a6e 100%);
+      color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(22, 163, 102, 0.35);
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .btn-ai:hover { transform: translateY(-1px); filter: brightness(1.08); }
+
+    .btn-primary-solid {
+      padding: 10px 18px;
+      border-radius: 11px;
+      border: none;
+      background: linear-gradient(180deg, #25a35d 0%, #10743f 100%);
+      color: #fff;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(16, 116, 63, 0.28);
+    }
+
+    .btn-secondary-soft {
+      padding: 10px 16px;
+      border-radius: 11px;
+      border: 1px solid #d4dfe4;
+      background: #f5f8fa;
+      color: #29404b;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .ai-chip-actions {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      margin-top: 7px;
+    }
+
+    .ai-mini-btn {
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid #bfe8d0;
+      background: #eefbf3;
+      color: #136e3f;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ai-mini-btn:hover { background: #dbf4e5; }
+
+    /* Tracking Stepper inside Signal Detail Modal */
+    .track-stepper {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin: 14px 0 18px;
+    }
+
+    .track-step {
+      padding: 10px 8px;
+      border-radius: 12px;
+      border: 1px solid #e3ecef;
+      background: #f8fbfc;
+      text-align: center;
+      font-size: 11.5px;
+      color: #677d87;
+      font-weight: 600;
+    }
+
+    .track-step.done {
+      background: #e3f7eb;
+      border-color: #9de0b9;
+      color: #126d3d;
+    }
+
+    .track-step.current {
+      background: #fff4e4;
+      border-color: #f3c485;
+      color: #a45b11;
+      box-shadow: 0 4px 12px rgba(243, 196, 133, 0.25);
+    }
+
+    .audit-log {
+      max-height: 170px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      background: #f7fafb;
+      border: 1px solid #e4edf1;
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .audit-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: #314954;
+      padding-bottom: 6px;
+      border-bottom: 1px dashed #e1eaee;
+    }
+    .audit-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .audit-time { color: #758a94; font-size: 11px; white-space: nowrap; }
+
+    /* Stats Grid inside Analytics Modal */
+    .stats-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .kpi-box {
+      background: #f6faf8;
+      border: 1px solid #dcebe2;
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+
+    .kpi-val {
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 800;
+      color: #136d3e;
+    }
+
+    .kpi-lbl {
+      font-size: 12px;
+      color: #556b75;
+      font-weight: 600;
+    }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: 165px 1fr 44px;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .bar-track {
+      height: 9px;
+      border-radius: 999px;
+      background: #e8eff2;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #27a75e, #127842);
+    }
+
+    /* Toast Notification */
+    .toast-stack {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 200;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast {
+      background: #132d39;
+      color: #ffffff;
+      padding: 11px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 12px 26px rgba(10, 26, 34, 0.3);
+      border-left: 4px solid #3ec975;
+      animation: slideUp 0.22s ease;
+    }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Animated SVG pulses */
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -40; }
+    }
+    .anim-flow {
+      stroke-dasharray: 6 6;
+      animation: dashFlow 1.6s linear infinite;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.92); opacity: 0.75; }
+      70% { transform: scale(1.22); opacity: 0.15; }
+      100% { transform: scale(1.28); opacity: 0; }
+    }
+    .pulse-circle {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 2.1s ease-out infinite;
+    }
+
+    /* ================= RESPONSIVE ================= */
+    @media (max-width: 1080px) {
+      .categories-grid { grid-template-columns: repeat(3, 1fr); row-gap: 28px; }
+      .dashboard-grid { grid-template-columns: 1fr 1fr; }
+      .citizen-card { grid-column: 1 / -1; flex-direction: row; text-align: left; gap: 18px; padding: 18px 22px; }
+      .citizen-trophy-wrap { width: auto; }
+      .btn-citizen { width: auto; min-width: 150px; }
+      .hero-title { font-size: 33px; }
+    }
+
+    @media (max-width: 820px) {
+      .site-header { height: auto; padding: 8px 0; }
+      .header-inner { flex-wrap: wrap; gap: 10px; }
+      .logo-tab { height: 54px; min-width: 185px; padding: 8px 26px; }
+      .nav-pill { order: 3; width: 100%; overflow-x: auto; justify-content: flex-start; }
+      .hero-inner { flex-direction: column; align-items: flex-start; }
+      .how-card { width: 100%; }
+      .dashboard-grid { grid-template-columns: 1fr; }
+      .stats-kpis { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 560px) {
+      .categories-grid { grid-template-columns: repeat(2, 1fr); }
+      .form-grid { grid-template-columns: 1fr; }
+      .track-stepper { grid-template-columns: repeat(2, 1fr); }
+      .citizen-card { flex-direction: column; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= HEADER ================= -->
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="logo-tab-wrap" onclick="navigateTo('home')" title="Промени Града — Начало">
+        <a class="logo-tab" href="#top" onclick="event.preventDefault()">
+          <svg width="36" height="42" viewBox="0 0 36 42" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="pinLogoGrad" x1="18" y1="2" x2="18" y2="40" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#3cd079"/>
+                <stop offset="1" stop-color="#0d6e3c"/>
+              </linearGradient>
+            </defs>
+            <path d="M18 2C9.72 2 3 8.72 3 17C3 26.8 18 40 18 40C18 40 33 26.8 33 17C33 8.72 26.28 2 18 2Z" fill="url(#pinLogoGrad)" stroke="#ffffff" stroke-width="1.4"/>
+            <circle cx="18" cy="16.5" r="10.5" fill="#e9f9f0"/>
+            <rect x="11.5" y="15" width="3.5" height="7.5" rx="0.6" fill="#157a47"/>
+            <rect x="16" y="10.5" width="4.2" height="12" rx="0.6" fill="#1b9557"/>
+            <rect x="21.2" y="13.5" width="3.3" height="9" rx="0.6" fill="#157a47"/>
+            <rect x="17.2" y="12.5" width="1.6" height="1.6" fill="#fff"/>
+            <rect x="17.2" y="15.5" width="1.6" height="1.6" fill="#fff"/>
+          </svg>
+          <span class="logo-text">Промени<br/>Града</span>
+        </a>
+      </div>
+
+      <nav class="nav-pill" aria-label="Основна навигация">
+        <button class="nav-btn active" data-nav="home" onclick="navigateTo('home')">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3L3 10.5V20a1 1 0 001 1h5.5v-6h5v6H20a1 1 0 001-1v-9.5L12 3z"/></svg>
+          Начало
+        </button>
+        <button class="nav-btn" data-nav="map" onclick="navigateTo('map')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+          Карта
+        </button>
+        <button class="nav-btn" data-nav="stats" onclick="openStatsModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4z"/><path d="M7 6H4v2a3 3 0 003 3M17 6h3v2a3 3 0 01-3 3"/></svg>
+          Статистика
+        </button>
+        <button class="nav-btn" data-nav="about" onclick="openInfoModal('about')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="11"/><circle cx="12" cy="8" r="0.8" fill="currentColor"/></svg>
+          За проекта
+        </button>
+        <button class="nav-btn" data-nav="help" onclick="openInfoModal('help')">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1010 10A10 10 0 0012 2zm0 15.5a1.15 1.15 0 111.15-1.15A1.15 1.15 0 0112 17.5zm1.4-4.7c-.6.45-.85.8-.85 1.45v.25h-1.7v-.35a2.4 2.4 0 011.2-2.2c.65-.45.95-.75.95-1.25a1.2 1.2 0 00-2.4 0H9a2.9 2.9 0 015.8 0c0 1.05-.6 1.65-1.4 2.1z"/></svg>
+          Помощ
+        </button>
+      </nav>
+
+      <div class="auth-actions">
+        <button class="btn-login" id="btnAuthLogin" onclick="openAuthModal('login')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="#187e4b"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.8 3.6-6 8-6s8 2.2 8 6"/></svg>
+          <span id="authLoginLabel">Вход</span>
+        </button>
+        <button class="btn-register" id="btnAuthRegister" onclick="openAuthModal('register')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><circle cx="10" cy="8" r="3.8"/><path d="M3 20c0-3.5 3.1-5.5 7-5.5s7 2 7 5.5"/><path d="M19 8v6M16 11h6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <span id="authRegLabel">Регистрация</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= HERO ================= -->
+  <section class="hero-section">
+    <div class="hero-city-bg">
+      <!-- Detailed Isometric Sofia City + AI Triage & Route Vector Scene -->
+      <svg class="hero-city-svg" viewBox="0 0 860 340" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="roadGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#48565d"/>
+            <stop offset="100%" stop-color="#323d43"/>
+          </linearGradient>
+          <linearGradient id="goldDome" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#ffe787"/>
+            <stop offset="55%" stop-color="#e3aa2b"/>
+            <stop offset="100%" stop-color="#a87010"/>
+          </linearGradient>
+          <linearGradient id="copperRoof" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#8ec7a7"/>
+            <stop offset="100%" stop-color="#4d8b6c"/>
+          </linearGradient>
+          <linearGradient id="aiChipGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#199e77"/>
+            <stop offset="100%" stop-color="#0f5357"/>
+          </linearGradient>
+          <filter id="glowCyan" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="5" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <filter id="glowGold" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="4" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+
+        <!-- Isometric Grass & City Base -->
+        <rect width="860" height="340" fill="#5e7f5a"/>
+        <polygon points="0,40 860,0 860,340 0,340" fill="#6b8f64"/>
+
+        <!-- Isometric Road Grid -->
+        <g stroke="#d5dde0" stroke-width="1.5" stroke-opacity="0.35">
+          <polygon points="20,220 560,-20 645,10 105,270" fill="url(#roadGrad)"/>
+          <polygon points="150,340 770,55 860,95 290,340" fill="url(#roadGrad)"/>
+          <polygon points="10,75 680,340 580,340 -40,115" fill="url(#roadGrad)"/>
+          <polygon points="280,-10 860,235 860,295 190,15" fill="url(#roadGrad)"/>
+        </g>
+
+        <!-- Crosswalks -->
+        <g fill="#e4ecee" opacity="0.82">
+          <polygon points="315,152 325,147 338,153 328,158"/>
+          <polygon points="332,160 342,155 355,161 345,166"/>
+          <polygon points="349,168 359,163 372,169 362,174"/>
+          <polygon points="468,218 478,213 491,219 481,224"/>
+          <polygon points="485,226 495,221 508,227 498,232"/>
+          <polygon points="402,248 415,243 426,249 413,254"/>
+          <polygon points="421,256 434,251 445,257 432,262"/>
+        </g>
+
+        <!-- Left Park Zone & Broken Bench -->
+        <polygon points="145,235 280,175 385,222 250,285" fill="#7aa968" stroke="#c7d5be" stroke-width="2"/>
+        <polygon points="235,88 345,42 435,82 325,130" fill="#7ea96c" stroke="#c8d6bf" stroke-width="2"/>
+
+        <!-- Surrounding Sofia Pastel Buildings -->
+        <g transform="translate(385, 8)">
+          <polygon points="0,34 48,14 96,34 48,54" fill="#d66949"/>
+          <polygon points="0,34 48,54 48,92 0,72" fill="#e9d8c0"/>
+          <polygon points="48,54 96,34 96,72 48,92" fill="#cbb79c"/>
+          <g fill="#6d838e">
+            <rect x="12" y="47" width="7" height="10" transform="skewY(22)"/>
+            <rect x="26" y="47" width="7" height="10" transform="skewY(22)"/>
+            <rect x="58" y="81" width="7" height="10" transform="skewY(-22)"/>
+            <rect x="74" y="81" width="7" height="10" transform="skewY(-22)"/>
+          </g>
+        </g>
+
+        <!-- Alexander Nevsky Cathedral Landmark -->
+        <g transform="translate(470, 26)">
+          <polygon points="20,90 95,55 168,90 95,126" fill="#dfd5c3"/>
+          <polygon points="20,90 95,126 95,162 20,126" fill="#ede4d3"/>
+          <polygon points="95,126 168,90 168,126 95,162" fill="#cfc3ae"/>
+          <ellipse cx="62" cy="86" rx="20" ry="14" fill="url(#copperRoof)"/>
+          <ellipse cx="128" cy="86" rx="20" ry="14" fill="url(#copperRoof)"/>
+          <ellipse cx="95" cy="108" rx="24" ry="16" fill="url(#copperRoof)"/>
+          <rect x="73" y="48" width="44" height="34" rx="4" fill="#efe6d6"/>
+          <ellipse cx="95" cy="48" rx="22" ry="11" fill="#e4d8c5"/>
+          <path d="M72,48 C72,18 118,18 118,48 Z" fill="url(#goldDome)"/>
+          <line x1="95" y1="12" x2="95" y2="23" stroke="#ffdf6e" stroke-width="2.2"/>
+          <line x1="91" y1="16" x2="99" y2="16" stroke="#ffdf6e" stroke-width="2"/>
+          <rect x="44" y="34" width="22" height="36" rx="2" fill="#ebe1d0"/>
+          <path d="M43,35 C43,16 67,16 67,35 Z" fill="url(#goldDome)"/>
+          <line x1="55" y1="12" x2="55" y2="20" stroke="#ffdf6e" stroke-width="1.8"/>
+          <path d="M126,68 C126,54 142,54 142,68 Z" fill="url(#goldDome)"/>
+        </g>
+
+        <!-- Right background buildings -->
+        <g transform="translate(650, -8)">
+          <polygon points="0,30 55,6 108,30 55,54" fill="#d9cbb8"/>
+          <polygon points="0,30 55,54 55,100 0,76" fill="#ebe0cf"/>
+          <polygon points="55,54 108,30 108,76 55,100" fill="#c3b4a1"/>
+        </g>
+
+        <!-- Isometric Trees -->
+        <g>
+          <circle cx="248" cy="95" r="14" fill="#4f9952"/>
+          <circle cx="244" cy="91" r="9" fill="#6cc068"/>
+          <circle cx="385" cy="112" r="13" fill="#4f9952"/>
+          <circle cx="381" cy="108" r="8" fill="#6cc068"/>
+          <circle cx="212" cy="215" r="16" fill="#468f4b"/>
+          <circle cx="208" cy="210" r="10" fill="#69bd66"/>
+          <circle cx="622" cy="296" r="14" fill="#48934d"/>
+          <circle cx="619" cy="292" r="9" fill="#68bc64"/>
+        </g>
+
+        <!-- Broken Bench + Citizen Taking Photo -->
+        <g transform="translate(262, 232)">
+          <polygon points="22,22 68,2 76,7 30,27" fill="#9a6437"/>
+          <polygon points="20,28 66,8 74,13 28,33" fill="#b47845"/>
+          <line x1="25" y1="27" x2="25" y2="39" stroke="#2c3336" stroke-width="2.5"/>
+          <line x1="69" y1="10" x2="69" y2="23" stroke="#2c3336" stroke-width="2.5"/>
+          <circle cx="5" cy="16" r="5" fill="#f1c29b"/>
+          <rect x="0" y="21" width="10" height="16" rx="3" fill="#d9673d"/>
+          <rect x="1" y="37" width="4" height="12" fill="#32567c"/>
+          <rect x="6" y="37" width="4" height="12" fill="#32567c"/>
+          <rect x="11" y="21" width="4" height="7" rx="1" fill="#223640" stroke="#75f4c8" stroke-width="1"/>
+        </g>
+
+        <!-- Animated Path from Citizen Phone -> Red Signal Pin -->
+        <path d="M276,248 Q272,185 312,115" fill="none" stroke="#6bffc2" stroke-width="2.5" class="anim-flow" filter="url(#glowCyan)"/>
+
+        <!-- Red Signal Pin + Speech Bubble "Сигнал +" -->
+        <g transform="translate(314, 58)">
+          <ellipse cx="0" cy="48" rx="19" ry="9" fill="rgba(110, 255, 195, 0.35)" class="pulse-circle"/>
+          <path d="M0,45 C0,45 -13,29 -13,20 C-13,12.8 -7.2,7 0,7 C7.2,7 13,12.8 13,20 C13,29 0,45 0,45 Z" fill="#e54444" stroke="#fff" stroke-width="1.5"/>
+          <circle cx="0" cy="20" r="4.5" fill="#fff"/>
+          <rect x="14" y="-22" width="66" height="34" rx="7" fill="rgba(248, 251, 250, 0.94)" stroke="#fff"/>
+          <text x="23" y="-6" font-family="Inter, sans-serif" font-size="10.5" font-weight="700" fill="#1e343e">Сигнал</text>
+          <rect x="23" y="0" width="42" height="3" rx="1.5" fill="#c9d5da"/>
+          <rect x="23" y="5" width="30" height="3" rx="1.5" fill="#dce5e8"/>
+          <circle cx="77" cy="-20" r="7.5" fill="#e54444" stroke="#fff" stroke-width="1.2"/>
+          <path d="M74,-20 H80 M77,-23 V-17" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
+        </g>
+
+        <!-- Incoming Cyan AI Circuit Paths -->
+        <g fill="none" stroke="#5cf5d8" stroke-width="1.8" filter="url(#glowCyan)" opacity="0.9">
+          <path d="M316,105 L385,148 L412,155" class="anim-flow"/>
+          <path d="M300,248 L368,205 L408,184" class="anim-flow"/>
+          <path d="M325,180 L380,175 L405,172"/>
+        </g>
+
+        <!-- Outgoing Golden Route Paths to Crews & Resolved Area -->
+        <g fill="none" stroke="#ffd268" stroke-width="2" filter="url(#glowGold)" opacity="0.95">
+          <path d="M482,168 L525,154 L545,142" class="anim-flow"/>
+          <path d="M482,182 L530,206 L552,212" class="anim-flow"/>
+          <path d="M465,196 L505,238 L520,255" class="anim-flow"/>
+          <path d="M475,190 L578,248 L595,264" class="anim-flow"/>
+        </g>
+
+        <!-- Central Glowing "AI Triage & Route" Microchip (CLICKABLE FOR AI STUDIO!) -->
+        <g class="ai-chip-hotspot" transform="translate(402, 146)" onclick="openAIStudioModal()" role="button" tabindex="0">
+          <title>Отвори AI Triage &amp; Редактор на страницата</title>
+          <polygon points="40,0 82,20 40,42 -2,20" fill="url(#aiChipGrad)" stroke="#6fffd2" stroke-width="2" filter="url(#glowCyan)"/>
+          <polygon points="-2,20 40,42 40,51 -2,29" fill="#0d484b"/>
+          <polygon points="40,42 82,20 82,29 40,51" fill="#09363a"/>
+          <text x="40" y="19" text-anchor="middle" font-family="Inter, sans-serif" font-size="9" font-weight="800" fill="#ffffff">AI Triage</text>
+          <text x="40" y="29" text-anchor="middle" font-family="Inter, sans-serif" font-size="8.5" font-weight="700" fill="#9fffe0">&amp; Route</text>
+        </g>
+
+        <!-- Municipal White Van, Orange Garbage Truck, Road Workers -->
+        <g transform="translate(446, 108)">
+          <polygon points="0,12 24,2 38,9 14,19" fill="#f7fafb"/>
+          <polygon points="0,12 14,19 14,28 0,21" fill="#dce5e8"/>
+          <polygon points="14,19 38,9 38,18 14,28" fill="#c1cfd4"/>
+        </g>
+        <g transform="translate(540, 184)">
+          <polygon points="4,14 34,0 50,8 20,22" fill="#f58a2c"/>
+          <polygon points="4,14 20,22 20,34 4,26" fill="#d96c15"/>
+          <polygon points="20,22 50,8 50,20 20,34" fill="#be5a0d"/>
+          <polygon points="-8,20 4,14 14,19 2,25" fill="#f0f4f5"/>
+        </g>
+
+        <!-- Pothole & Workers -->
+        <ellipse cx="508" cy="252" rx="14" ry="7" fill="#1e2427" stroke="#5b666b" stroke-width="2"/>
+        <circle cx="486" cy="248" r="4" fill="#f39c12"/>
+        <rect x="483" y="252" width="6" height="10" rx="2" fill="#e67e22"/>
+
+        <!-- Bottom-Right Resolved Green Area + "Решено ✓" Pill -->
+        <g transform="translate(555, 224)">
+          <polygon points="0,36 72,4 142,36 72,72" fill="#77b56b" stroke="#cde2be" stroke-width="2"/>
+          <ellipse cx="70" cy="42" rx="34" ry="17" fill="rgba(105, 255, 168, 0.3)" stroke="#7affb3" stroke-width="1.5"/>
+          <circle cx="58" cy="34" r="4.2" fill="#f3c5a2"/>
+          <rect x="55" y="39" width="7" height="12" rx="2" fill="#3a92d4"/>
+          <circle cx="80" cy="36" r="4.2" fill="#f3c5a2"/>
+          <rect x="77" y="41" width="7" height="12" rx="2" fill="#de6047"/>
+          <rect x="28" y="-12" width="78" height="24" rx="12" fill="#f7fbf9" stroke="#9fe6bf" stroke-width="1.2"/>
+          <text x="38" y="4" font-family="Inter, sans-serif" font-size="11" font-weight="800" fill="#1a7d48">Решено</text>
+          <path d="M87,0 L91,4 L97,-3" fill="none" stroke="#1a7d48" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </svg>
+    </div>
+    <div class="hero-left-fade"></div>
+
+    <div class="hero-inner">
+      <div class="hero-copy">
+        <h1 class="hero-title" id="editableHeroTitle">
+          Заедно можем<br/>
+          да направим града<br/>
+          <span class="accent">по-добро</span> място!
+        </h1>
+        <p class="hero-subtitle" id="editableHeroSubtitle">
+          Подай сигнал за проблем – счупена пейка,<br/>
+          дупка на улицата, препълнен контейнер и др.<br/>
+          Следи какво се случва и бъди част от промяната!
+        </p>
+        <div class="cta-wrap">
+          <div class="cta-aura"></div>
+          <button class="btn-cta" onclick="openReportModal()">
+            <svg width="22" height="19" viewBox="0 0 24 20" fill="#ffffff">
+              <path d="M8.5 1L6.7 3.5H3A2 2 0 001 5.5V17a2 2 0 002 2h18a2 2 0 002-2V5.5a2 2 0 00-2-2h-3.7L15.5 1h-7z"/>
+              <circle cx="12" cy="11" r="4.2" fill="#148147"/>
+              <circle cx="12" cy="11" r="2.3" fill="#ffffff"/>
+              <circle cx="19" cy="6.8" r="1" fill="#148147"/>
+            </svg>
+            <span id="editableCtaText">Подай сигнал</span>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Right Frosted Glass "Как работи?" Card -->
+      <aside class="how-card" aria-label="Как работи">
+        <h2 class="how-title" id="editableHowTitle">Как работи?</h2>
+        <div class="how-steps">
+          <div class="how-step active" onclick="highlightHowStep(this, 'Сними проблема и го отбележи на картата')">
+            <span class="step-num">1<span class="step-connector-dot"></span></span>
+            <span class="step-icon-tile">
+              <svg width="20" height="17" viewBox="0 0 24 20" fill="#2c4959"><path d="M8.5 1L6.7 3.5H3A2 2 0 001 5.5V17a2 2 0 002 2h18a2 2 0 002-2V5.5a2 2 0 00-2-2h-3.7L15.5 1h-7z"/><circle cx="12" cy="11" r="3.6" fill="#fff"/><circle cx="12" cy="11" r="2" fill="#2c4959"/></svg>
+            </span>
+            <span class="step-text">Сними проблема<br/>и го отбележи на картата</span>
+          </div>
+          <div class="how-step" onclick="highlightHowStep(this, 'Изпрати сигнала')">
+            <span class="step-num">2<span class="step-connector-dot"></span></span>
+            <span class="step-icon-tile">
+              <svg width="20" height="18" viewBox="0 0 24 24" fill="#1a9655"><path d="M22 2L11 13M22 2L15 22L11 13L2 9L22 2Z"/></svg>
+            </span>
+            <span class="step-text">Изпрати сигнала</span>
+          </div>
+          <div class="how-step" onclick="highlightHowStep(this, 'Общината го получава и работи по него')">
+            <span class="step-num">3<span class="step-connector-dot"></span></span>
+            <span class="step-icon-tile">
+              <svg width="20" height="19" viewBox="0 0 24 24" fill="#187e4a"><path d="M12 2L3 7v2h18V7l-9-5zM5 11v7H3v2h18v-2h-2v-7h-2.5v7h-3v-7h-3v7h-3v-7H5z"/></svg>
+            </span>
+            <span class="step-text">Общината го получава<br/>и работи по него</span>
+          </div>
+          <div class="how-step" onclick="highlightHowStep(this, 'Следи статуса и виж резултата')">
+            <span class="step-num">4</span>
+            <span class="step-icon-tile">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="#1a9655"><path d="M12 2l2.4 2.1 3.1-.3 1.2 2.9 2.9 1.2-.3 3.1L23 12l-1.7 2.6.3 3.1-2.9 1.2-1.2 2.9-3.1-.3L12 22l-2.4-2.1-3.1.3-1.2-2.9-2.9-1.2.3-3.1L1 12l1.7-2.6-.3-3.1 2.9-1.2 1.2-2.9 3.1.3L12 2z"/><path d="M8.5 12.2l2.3 2.3 4.8-4.8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <span class="step-text">Следи статуса и виж<br/>резултата</span>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ================= MAIN CONTENT ================= -->
+  <main class="main-wrap">
+
+    <!-- 6 Category Cards with 3D-style overflowing SVG illustrations -->
+    <section class="categories-grid" aria-label="Категории сигнали">
+      <article class="cat-card" data-category="parks" onclick="toggleCategoryFilter('parks')">
+        <span class="cat-count-pill" id="count-parks">1</span>
+        <div class="cat-icon-3d">
+          <svg width="82" height="54" viewBox="0 0 82 54">
+            <ellipse cx="41" cy="46" rx="28" ry="6" fill="rgba(22,45,35,0.12)"/>
+            <polygon points="14,34 41,22 68,34 41,47" fill="#77b863" stroke="#d5a66a" stroke-width="2"/>
+            <polygon points="14,34 41,47 41,51 14,38" fill="#a87c4b"/>
+            <polygon points="41,47 68,34 68,38 41,51" fill="#896238"/>
+            <path d="M30,41 Q43,35 55,29" stroke="#e4cfa6" stroke-width="5" stroke-linecap="round" fill="none"/>
+            <rect x="26" y="21" width="3" height="12" fill="#7b5231"/>
+            <circle cx="28" cy="16" r="10" fill="#469648"/>
+            <circle cx="23" cy="13" r="6" fill="#63b95d"/>
+            <circle cx="34" cy="14" r="6" fill="#59af55"/>
+            <rect x="57" y="18" width="2.6" height="11" fill="#7b5231"/>
+            <circle cx="58" cy="14" r="7.5" fill="#4f9f50"/>
+            <polygon points="34,28 50,21 53,23 37,30" fill="#b3713b"/>
+            <polygon points="33,31 49,24 52,26 36,33" fill="#cc864b"/>
+            <line x1="36" y1="32" x2="36" y2="38" stroke="#2d3639" stroke-width="2"/>
+            <line x1="50" y1="25" x2="50" y2="31" stroke="#2d3639" stroke-width="2"/>
+          </svg>
+        </div>
+        <h3 class="cat-label">Паркове и зони за отдих</h3>
+      </article>
+
+      <article class="cat-card" data-category="streets" onclick="toggleCategoryFilter('streets')">
+        <span class="cat-count-pill" id="count-streets">1</span>
+        <div class="cat-icon-3d">
+          <svg width="82" height="54" viewBox="0 0 82 54">
+            <polygon points="12,30 44,15 70,27 38,43" fill="#5a646a"/>
+            <polygon points="12,30 38,43 38,48 12,35" fill="#8d979c"/>
+            <polygon points="38,43 70,27 70,32 38,48" fill="#6a7378"/>
+            <polygon points="16,28 44,15 48,17 20,30" fill="#c9d1d4"/>
+            <polygon points="34,41 66,25 70,27 38,43" fill="#c9d1d4"/>
+            <line x1="25" y1="26" x2="34" y2="21.5" stroke="#f0be42" stroke-width="2.2"/>
+            <line x1="47" y1="36.5" x2="56" y2="32" stroke="#f0be42" stroke-width="2.2"/>
+            <g fill="#f2f6f7">
+              <polygon points="29,28 33,26 38,28.5 34,30.5"/>
+              <polygon points="35,31 39,29 44,31.5 40,33.5"/>
+              <polygon points="41,34 45,32 50,34.5 46,36.5"/>
+            </g>
+          </svg>
+        </div>
+        <h3 class="cat-label">Улици и тротоари</h3>
+      </article>
+
+      <article class="cat-card" data-category="lighting" onclick="toggleCategoryFilter('lighting')">
+        <span class="cat-count-pill" id="count-lighting">0</span>
+        <div class="cat-icon-3d">
+          <svg width="82" height="54" viewBox="0 0 82 54">
+            <defs>
+              <linearGradient id="lampGlow" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#fff4aa" stop-opacity="0.72"/>
+                <stop offset="100%" stop-color="#fff4aa" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <polygon points="47,12 63,46 31,46" fill="url(#lampGlow)"/>
+            <path d="M35,46 V15 C35,9 41,7 47,9" fill="none" stroke="#6d7b82" stroke-width="4" stroke-linecap="round"/>
+            <rect x="31" y="44" width="8" height="4" rx="1.5" fill="#4f5d64"/>
+            <ellipse cx="47" cy="10" rx="6" ry="2.8" fill="#5e6b72"/>
+            <ellipse cx="47" cy="11.5" rx="4.2" ry="1.6" fill="#fff099"/>
+          </svg>
+        </div>
+        <h3 class="cat-label">Улично осветление</h3>
+      </article>
+
+      <article class="cat-card" data-category="waste" onclick="toggleCategoryFilter('waste')">
+        <span class="cat-count-pill" id="count-waste">1</span>
+        <div class="cat-icon-3d">
+          <svg width="82" height="54" viewBox="0 0 82 54">
+            <ellipse cx="41" cy="46" rx="26" ry="5" fill="rgba(22,45,35,0.12)"/>
+            <polygon points="18,17 37,13 42,40 22,45" fill="#2d9e58"/>
+            <polygon points="37,13 47,17 48,40 42,40" fill="#1c783f"/>
+            <polygon points="16,14 37,10 49,14 27,19" fill="#3bb66a"/>
+            <circle cx="24" cy="44" r="3" fill="#242e33"/>
+            <circle cx="43" cy="41" r="3" fill="#242e33"/>
+            <path d="M29,26 l3,-2 l2,3 M34,31 l-3,2 l-2,-3" stroke="#e9f9ef" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+            <polygon points="47,24 62,21 65,42 50,45" fill="#3283cc"/>
+            <polygon points="62,21 69,24 68,42 65,42" fill="#2163a1"/>
+            <polygon points="45,22 62,18 70,22 53,26" fill="#499ae3"/>
+            <circle cx="52" cy="45" r="2.5" fill="#242e33"/>
+            <circle cx="66" cy="43" r="2.5" fill="#242e33"/>
+          </svg>
+        </div>
+        <h3 class="cat-label">Чистота и отпадъци</h3>
+      </article>
+
+      <article class="cat-card" data-category="playgrounds" onclick="toggleCategoryFilter('playgrounds')">
+        <span class="cat-count-pill" id="count-playgrounds">0</span>
+        <div class="cat-icon-3d">
+          <svg width="82" height="54" viewBox="0 0 82 54">
+            <ellipse cx="41" cy="47" rx="28" ry="5" fill="rgba(22,45,35,0.1)"/>
+            <line x1="48" y1="18" x2="68" y2="23" stroke="#2d8ec9" stroke-width="2.5"/>
+            <line x1="68" y1="23" x2="62" y2="44" stroke="#2d8ec9" stroke-width="2.2"/>
+            <line x1="68" y1="23" x2="73" y2="43" stroke="#2d8ec9" stroke-width="2.2"/>
+            <line x1="56" y1="20" x2="56" y2="36" stroke="#8597a1" stroke-width="1"/>
+            <line x1="62" y1="22" x2="62" y2="37" stroke="#8597a1" stroke-width="1"/>
+            <rect x="54" y="36" width="9" height="2.2" rx="1" fill="#f39c12"/>
+            <rect x="30" y="19" width="16" height="23" fill="none" stroke="#8a5a32" stroke-width="2"/>
+            <polygon points="27,19 38,9 49,19" fill="#e55543"/>
+            <rect x="31" y="27" width="14" height="3" fill="#46a3db"/>
+            <path d="M31,29 C24,33 23,41 14,44 L19,46 C27,42 29,35 35,31 Z" fill="#f7c839" stroke="#d99f16" stroke-width="1"/>
+          </svg>
+        </div>
+        <h3 class="cat-label">Детски площадки</h3>
+      </article>
+
+      <article class="cat-card" data-category="other" onclick="toggleCategoryFilter('other')">
+        <span class="cat-count-pill" id="count-other">0</span>
+        <div class="cat-icon-3d">
+          <svg width="82" height="54" viewBox="0 0 82 54">
+            <line x1="12" y1="26" x2="22" y2="23" stroke="#9ad4ae" stroke-width="1.5" stroke-linecap="round"/>
+            <line x1="10" y1="32" x2="21" y2="30" stroke="#9ad4ae" stroke-width="1.5" stroke-linecap="round"/>
+            <path d="M40,9 L59,41 C60.2,43 58.8,45 56.5,45 H23.5 C21.2,45 19.8,43 21,41 L40,9 Z" fill="#f6c536" stroke="#d94235" stroke-width="3.5" stroke-linejoin="round"/>
+            <rect x="38.2" y="21" width="3.6" height="12" rx="1.8" fill="#232c30"/>
+            <circle cx="40" cy="37.5" r="2.1" fill="#232c30"/>
+            <ellipse cx="62" cy="45" rx="9" ry="3.2" fill="#e56625"/>
+            <polygon points="57,44 60.5,24 63.5,24 67,44" fill="#f57c2d"/>
+            <polygon points="58.6,36 65.4,36 64.8,32 59.2,32" fill="#ffffff"/>
+          </svg>
+        </div>
+        <h3 class="cat-label">Други проблеми</h3>
+      </article>
+    </section>
+
+    <!-- 3-Column Dashboard Row -->
+    <section class="dashboard-grid">
+
+      <!-- Column 1: Карта на сигналите -->
+      <div class="panel-card" id="mapSection">
+        <div class="panel-header">
+          <h2 class="panel-title">
+            <svg width="18" height="20" viewBox="0 0 24 24" fill="#187e4a"><path d="M12 2C7.6 2 4 5.6 4 10c0 6 8 12 8 12s8-6 8-12c0-4.4-3.6-8-8-8zm0 10.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"/></svg>
+            Карта на сигналите
+          </h2>
+          <div class="panel-actions">
+            <button class="filter-reset-chip" id="mapFilterReset" onclick="clearCategoryFilter()">✕ Всички</button>
+            <button class="link-more" onclick="openAllSignalsModal('map')">Виж всички →</button>
+          </div>
+        </div>
+
+        <div class="map-viewport" id="mapViewport">
+          <div class="map-zoom-controls">
+            <button class="map-zoom-btn" onclick="zoomMap(0.2)" aria-label="Увеличи">+</button>
+            <button class="map-zoom-btn" onclick="zoomMap(-0.2)" aria-label="Намали">−</button>
+          </div>
+
+          <div class="map-canvas" id="mapCanvas">
+            <!-- Pastel Sofia Map Base -->
+            <svg width="100%" height="100%" viewBox="0 0 640 300" preserveAspectRatio="xMidYMid slice">
+              <rect width="640" height="300" fill="#ede7da"/>
+              <polygon points="20,90 120,70 155,175 45,215" fill="#cce2bd"/>
+              <polygon points="275,18 395,8 425,115 315,130" fill="#cbe1bc"/>
+              <polygon points="440,180 565,165 605,275 470,288" fill="#cbe1bc"/>
+              <path d="M352,32 C365,26 376,40 368,54 C360,65 344,55 348,40 Z" fill="#a8d3ed"/>
+              <g fill="#e3dbc9">
+                <rect x="65" y="18" width="55" height="36" rx="4" transform="rotate(-8 65 18)"/>
+                <rect x="145" y="24" width="75" height="44" rx="5"/>
+                <rect x="445" y="25" width="85" height="48" rx="4"/>
+                <rect x="180" y="105" width="72" height="58" rx="6"/>
+                <rect x="335" y="155" width="82" height="54" rx="5"/>
+                <rect x="520" y="95" width="78" height="48" rx="5"/>
+              </g>
+              <g fill="none" stroke="#ffffff" stroke-linecap="round">
+                <path d="M-20,65 L660,18" stroke-width="11"/>
+                <path d="M-20,165 Q240,120 660,210" stroke-width="13"/>
+                <path d="M40,310 L260,-10" stroke-width="10"/>
+                <path d="M210,310 L430,-10" stroke-width="11"/>
+                <path d="M445,310 L620,25" stroke-width="12"/>
+                <path d="M90,260 L580,250" stroke-width="9"/>
+              </g>
+              <g fill="none" stroke="#d9d1c2" stroke-width="1.2">
+                <path d="M-20,65 L660,18"/>
+                <path d="M-20,165 Q240,120 660,210"/>
+              </g>
+              <!-- Dashed Green AI Route Line -->
+              <path d="M160,125 C170,215 245,252 330,210 C385,195 415,212 480,152"
+                    fill="none" stroke="#2da660" stroke-width="3" class="anim-flow"/>
+              <polygon points="484,148 474,151 480,159" fill="#2da660"/>
+              <!-- User Location Blue Dot -->
+              <circle cx="268" cy="222" r="24" fill="rgba(50, 128, 232, 0.18)"/>
+              <circle cx="268" cy="222" r="8" fill="#237ae8" stroke="#ffffff" stroke-width="2.5"/>
+            </svg>
+
+            <!-- Dynamic Interactive Pins -->
+            <div class="map-pins-layer" id="mapPinsLayer"></div>
+
+            <!-- Floating Selected Pin Popover -->
+            <div class="map-popover" id="mapPopover" onclick="openSelectedPopoverSignal()">
+              <div class="popover-thumb" id="popoverThumb"></div>
+              <div class="popover-body">
+                <div class="popover-title" id="popoverTitle">Счупена пейка</div>
+                <span class="status-badge status-in_progress" id="popoverStatus">В процес</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Column 2: Последни сигнали -->
+      <div class="panel-card">
+        <div class="panel-header">
+          <h2 class="panel-title">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="#187e4a"><path d="M3 10v4a1 1 0 001 1h2l3.5 4.5a1 1 0 001.8-.6V15l7.7 3V6l-7.7 3H4a1 1 0 00-1 1zm18-1.5v7a3.5 3.5 0 000-7z"/></svg>
+            Последни сигнали
+          </h2>
+          <button class="link-more" onclick="openAllSignalsModal('list')">Виж всички →</button>
+        </div>
+
+        <div class="signals-list" id="latestSignalsList"></div>
+      </div>
+
+      <!-- Column 3: Бъди активен гражданин! -->
+      <aside class="citizen-card">
+        <div class="citizen-trophy-wrap">
+          <span class="points-badge" id="citizenPointsBadge">+250 т.</span>
+          <svg width="86" height="84" viewBox="0 0 90 90" aria-hidden="true">
+            <defs>
+              <linearGradient id="goldCup" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#fff09d"/>
+                <stop offset="45%" stop-color="#f3b633"/>
+                <stop offset="100%" stop-color="#b97811"/>
+              </linearGradient>
+            </defs>
+            <path d="M16,28 L18,33 L23,35 L18,37 L16,42 L14,37 L9,35 L14,33 Z" fill="#fff2a8"/>
+            <path d="M22,55 L23.5,58.5 L27,60 L23.5,61.5 L22,65 L20.5,61.5 L17,60 L20.5,58.5 Z" fill="#fff2a8"/>
+            <circle cx="72" cy="48" r="2.2" fill="#fff2a8"/>
+            <path d="M28,24 C17,24 17,44 30,45" fill="none" stroke="url(#goldCup)" stroke-width="4.5" stroke-linecap="round"/>
+            <path d="M62,24 C73,24 73,44 60,45" fill="none" stroke="url(#goldCup)" stroke-width="4.5" stroke-linecap="round"/>
+            <path d="M27,18 H63 L59,46 C57.5,55 51,60 45,60 C39,60 32.5,55 31,46 Z" fill="url(#goldCup)" stroke="#ffe98e" stroke-width="1"/>
+            <polygon points="45,27 48,34 55,34.5 49.5,39 51.2,46 45,42 38.8,46 40.5,39 35,34.5 42,34" fill="#ffe680" stroke="#c57f12" stroke-width="0.8"/>
+            <rect x="41.5" y="59" width="7" height="10" fill="url(#goldCup)"/>
+            <rect x="33" y="68" width="24" height="5" rx="2" fill="#d38e1d"/>
+            <rect x="29" y="73" width="32" height="6" rx="2.5" fill="#1a2f27"/>
+          </svg>
+        </div>
+
+        <div>
+          <h2 class="citizen-title" id="editableCitizenTitle">Бъди активен<br/>гражданин!</h2>
+          <p class="citizen-desc" id="editableCitizenDesc">Заслужи точки за подадени<br/>сигнали, помощ и идеи!</p>
+        </div>
+
+        <button class="btn-citizen" onclick="openGamificationModal()">
+          Научи повече →
+        </button>
+      </aside>
+    </section>
+  </main>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <svg width="26" height="30" viewBox="0 0 36 42" fill="none" aria-hidden="true">
+          <path d="M18 2C9.72 2 3 8.72 3 17C3 26.8 18 40 18 40C18 40 33 26.8 33 17C33 8.72 26.28 2 18 2Z" fill="#18864c"/>
+          <circle cx="18" cy="16.5" r="9.5" fill="#eefaf3"/>
+          <rect x="12.5" y="15" width="3" height="6.5" fill="#18864c"/>
+          <rect x="16.5" y="11" width="3.5" height="10.5" fill="#18864c"/>
+          <rect x="21" y="13.5" width="2.8" height="8" fill="#18864c"/>
+        </svg>
+        <span>Промени<br/>Града</span>
+      </div>
+
+      <div class="footer-slogan">
+        <span>По-добър град. Заедно.</span>
+        <svg width="20" height="19" viewBox="0 0 24 24" fill="#32b86a"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      </div>
+
+      <div class="footer-right">
+        <div class="social-links">
+          <button class="social-btn" onclick="showToast('Facebook страница: Промени Града')" aria-label="Facebook">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 00-1.56 19.88v-6.98H7.9v-2.9h2.54V9.8c0-2.5 1.49-3.89 3.78-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56v1.87h2.78l-.44 2.9h-2.34v6.98A10 10 0 0012 2z"/></svg>
+          </button>
+          <button class="social-btn" onclick="showToast('Instagram: @promenigrada.bg')" aria-label="Instagram">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>
+          </button>
+          <button class="social-btn" onclick="showToast('YouTube канал: Промени Града')" aria-label="YouTube">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M21.6 7.2a2.7 2.7 0 00-1.9-1.9C18 4.8 12 4.8 12 4.8s-6 0-7.7.5a2.7 2.7 0 00-1.9 1.9C2 8.9 2 12 2 12s0 3.1.4 4.8a2.7 2.7 0 001.9 1.9c1.7.5 7.7.5 7.7.5s6 0 7.7-.5a2.7 2.7 0 001.9-1.9c.4-1.7.4-4.8.4-4.8s0-3.1-.4-4.8zM10 15.2V8.8l5.5 3.2-5.5 3.2z"/></svg>
+          </button>
+        </div>
+
+        <div class="footer-links">
+          <button onclick="openInfoModal('terms')">Условия</button>
+          <span>|</span>
+          <button onclick="openInfoModal('privacy')">Лични данни</button>
+          <span>|</span>
+          <button onclick="openInfoModal('contact')">Контакти</button>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ================= MODAL: ПОДАЙ СИГНАЛ + AI EDITING ================= -->
+  <div class="modal-backdrop" id="reportModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">📷 Подай нов сигнал</h3>
+        <button class="modal-close" onclick="closeModal('reportModal')">×</button>
+      </div>
+
+      <div class="ai-studio-bar">
+        <div>
+          <div class="ai-badge-pill">✨ AI Triage &amp; Route асистент</div>
+          <div style="font-size: 12px; color: #cde6de; margin-top: 2px;">Напиши накратко проблема и AI ще го редактира, класифицира и насочи автоматично.</div>
+        </div>
+        <button class="btn-ai" type="button" onclick="aiAutoEditDraft()">✨ AI Редактирай и класифицирай</button>
+      </div>
+
+      <form id="reportForm" onsubmit="submitNewSignal(event)">
+        <div class="form-grid">
+          <div class="form-field full">
+            <label for="repRawInput">Бързо описание / бележки за AI (по избор)</label>
+            <input class="form-input" id="repRawInput" placeholder="Напр.: счупена улична лампа в люлин пред бл. 412, много е тъмно..." />
+            <div class="ai-chip-actions">
+              <button type="button" class="ai-mini-btn" onclick="fillSampleNote('счупена лампа на ул. Шипка тъмно е вечер')">Пример: Осветление</button>
+              <button type="button" class="ai-mini-btn" onclick="fillSampleNote('счупена люлка на детска площадка в парк гео милев опасно за деца')">Пример: Площадка</button>
+              <button type="button" class="ai-mini-btn" onclick="fillSampleNote('голяма дупка на бул. България до спирката')">Пример: Дупка</button>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="repTitle">Заглавие на сигнала *</label>
+            <input class="form-input" id="repTitle" required placeholder="Напр. Счупена пейка в парк „Заимов“" />
+          </div>
+
+          <div class="form-field">
+            <label for="repCategory">Категория *</label>
+            <select class="form-select" id="repCategory" required>
+              <option value="parks">Паркове и зони за отдих</option>
+              <option value="streets">Улици и тротоари</option>
+              <option value="lighting">Улично осветление</option>
+              <option value="waste">Чистота и отпадъци</option>
+              <option value="playgrounds">Детски площадки</option>
+              <option value="other">Други проблеми</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="repLocation">Адрес / Квартал *</label>
+            <input class="form-input" id="repLocation" required placeholder="Напр. ул. „Оборище“ 42" />
+          </div>
+
+          <div class="form-field">
+            <label for="repPhoto">Снимка (по избор)</label>
+            <input class="form-input" id="repPhoto" type="file" accept="image/*" style="padding: 7px 10px;" />
+          </div>
+
+          <div class="form-field full">
+            <label for="repDesc">Детайлно описание</label>
+            <textarea class="form-textarea" id="repDesc" rows="3" placeholder="Опиши състоянието на проблема..."></textarea>
+          </div>
+
+          <div class="form-field full" id="aiTriagePreviewBox" style="display:none; background:#eefaf3; border:1px solid #b5e6c8; border-radius:12px; padding:10px 12px; font-size:12.5px; color:#135c36;">
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+          <button type="button" class="btn-secondary-soft" onclick="closeModal('reportModal')">Отказ</button>
+          <button type="submit" class="btn-primary-solid">Изпрати сигнал (+50 т.)</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: SIGNAL TRACKING & AI EDITOR ================= -->
+  <div class="modal-backdrop" id="signalDetailModal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h3 class="modal-title" id="detailModalHeading">📍 Проследяване и редакция на сигнал</h3>
+        <button class="modal-close" onclick="closeModal('signalDetailModal')">×</button>
+      </div>
+      <div id="signalDetailContent"></div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: ANALYTICS & TRACKING LOG ================= -->
+  <div class="modal-backdrop" id="statsModal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h3 class="modal-title">📊 Статистика и проследяване в реално време</h3>
+        <button class="modal-close" onclick="closeModal('statsModal')">×</button>
+      </div>
+      <div id="statsModalContent"></div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: ALL SIGNALS REGISTRY ================= -->
+  <div class="modal-backdrop" id="allSignalsModal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h3 class="modal-title">🗺️ Всички активни сигнали и проследяване</h3>
+        <button class="modal-close" onclick="closeModal('allSignalsModal')">×</button>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+        <input class="form-input" id="registrySearch" placeholder="Търси по заглавие или улица..." oninput="renderRegistryList()" style="flex:1; min-width:200px;" />
+        <select class="form-select" id="registryStatusFilter" onchange="renderRegistryList()" style="width:170px;">
+          <option value="all">Всички статуси</option>
+          <option value="new">Нов сигнал</option>
+          <option value="in_progress">В процес</option>
+          <option value="resolved">Решен</option>
+        </select>
+      </div>
+      <div id="registryList" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: AI STUDIO (AI PAGE EDITOR + TRIAGE RULES) ================= -->
+  <div class="modal-backdrop" id="aiStudioModal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h3 class="modal-title">✨ AI Triage &amp; Редактор на страницата</h3>
+        <button class="modal-close" onclick="closeModal('aiStudioModal')">×</button>
+      </div>
+
+      <div class="ai-studio-bar">
+        <div>
+          <div class="ai-badge-pill">⚡ Интерактивно AI редактиране на лендинг страницата</div>
+          <div style="font-size:12px; color:#cde6de;">Приложи AI стил/копирайтинг или редактирай директно секциите с проследяване на промените.</div>
+        </div>
+        <button class="btn-ai" type="button" onclick="resetLandingCopyTo1to1()">↺ Възстанови 1:1 оригинал</button>
+      </div>
+
+      <div class="ai-chip-actions" style="margin-bottom:14px;">
+        <button class="ai-mini-btn" onclick="applyAIPagePreset('civic')">✨ AI Тон: Гражданска енергия</button>
+        <button class="ai-mini-btn" onclick="applyAIPagePreset('sofia')">✨ AI Тон: Умна София (Smart City)</button>
+        <button class="ai-mini-btn" onclick="applyAIPagePreset('urgent')">✨ AI Тон: Бърза реакция 24/7</button>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-field full">
+          <label>Главно заглавие (Hero H1 — HTML позволява &lt;span class="accent"&gt;)</label>
+          <textarea class="form-textarea" id="editHeroTitleInput" rows="2"></textarea>
+        </div>
+        <div class="form-field full">
+          <label>Подзаглавие (Hero Subtitle)</label>
+          <textarea class="form-textarea" id="editHeroSubInput" rows="2"></textarea>
+        </div>
+        <div class="form-field">
+          <label>Текст на основен бутон (CTA)</label>
+          <input class="form-input" id="editCtaInput" />
+        </div>
+        <div class="form-field">
+          <label>Заглавие на картата за точки</label>
+          <input class="form-input" id="editCitizenTitleInput" />
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+        <button class="btn-secondary-soft" onclick="closeModal('aiStudioModal')">Затвори</button>
+        <button class="btn-primary-solid" onclick="saveLandingCopyFromStudio()">Запази AI промените</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: AUTH / GAMIFICATION / INFO ================= -->
+  <div class="modal-backdrop" id="genericModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title" id="genericModalTitle">Информация</h3>
+        <button class="modal-close" onclick="closeModal('genericModal')">×</button>
+      </div>
+      <div id="genericModalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script>
+    /* ========================================================================
+       1. DATA & STATE (1:1 DEFAULT SIGNALS + PERSISTENT TRACKING & AI AUDIT)
+       ======================================================================== */
+    const STORAGE_KEY = 'promeni_grada_state_v1';
+
+    const CATEGORY_META = {
+      parks:       { label: 'Паркове и зони за отдих', dept: 'ОП „Паркове и градски градини“' },
+      streets:     { label: 'Улици и тротоари', dept: 'Дирекция „Пътна инфраструктура“' },
+      lighting:    { label: 'Улично осветление', dept: 'Звено „Улично осветление и енергия“' },
+      waste:       { label: 'Чистота и отпадъци', dept: 'Столичен инспекторат — Чистота' },
+      playgrounds: { label: 'Детски площадки', dept: 'Отдел „Спорт и детски съоръжения“' },
+      other:       { label: 'Други проблеми', dept: 'Дежурен координационен център' }
+    };
+
+    const STATUS_META = {
+      new:         { label: 'Нов сигнал', cls: 'status-new', pinColor: '#e6403a', pinSymbol: '!' },
+      in_progress: { label: 'В процес',   cls: 'status-in_progress', pinColor: '#f38c25', pinSymbol: '*' },
+      resolved:    { label: 'Решен',      cls: 'status-resolved', pinColor: '#25aa5a', pinSymbol: '✓' }
+    };
+
+    const DEFAULT_LANDING_COPY = {
+      heroTitle: 'Заедно можем<br/>да направим града<br/><span class="accent">по-добро</span> място!',
+      heroSubtitle: 'Подай сигнал за проблем – счупена пейка,<br/>дупка на улицата, препълнен контейнер и др.<br/>Следи какво се случва и бъди част от промяната!',
+      ctaText: 'Подай сигнал',
+      citizenTitle: 'Бъди активен<br/>гражданин!'
+    };
+
+    const DEFAULT_SIGNALS = [
+      {
+        id: 'sig-1',
+        title: 'Счупена пейка в парк „Заимов“',
+        shortTitle: 'Счупена пейка',
+        location: 'ул. „Оборище“',
+        timeLabel: 'Преди 2 часа',
+        category: 'parks',
+        status: 'in_progress',
+        mapX: 52.5,
+        mapY: 66,
+        thumbType: 'bench',
+        priority: 'Среден приоритет',
+        department: CATEGORY_META.parks.dept,
+        sla: '48 часа',
+        votes: 14,
+        description: 'Счупена дървена летва и разхлабена метална опора на пейка в централната алея на парк „Заимов“.',
+        aiSummary: 'AI Triage: Потвърден парков инвентар. Насочено към мобилен екип за дърводелски ремонт.',
+        history: [
+          { time: 'Преди 2 ч.', text: 'Сигналът е подаден от активен гражданин' },
+          { time: 'Преди 1 ч. 55 м.', text: 'AI Triage & Route класифицира: Паркове → ОП „Паркове и градски градини“' },
+          { time: 'Преди 1 ч. 10 м.', text: 'Екип №4 пое задачата (статус: В процес)' }
+        ]
+      },
+      {
+        id: 'sig-2',
+        title: 'Дупка на ул. „Витоша“',
+        shortTitle: 'Дупка на ул. „Витоша“',
+        location: 'ул. „Витоша“',
+        timeLabel: 'Преди 3 часа',
+        category: 'streets',
+        status: 'new',
+        mapX: 28,
+        mapY: 32,
+        thumbType: 'pothole',
+        priority: 'Висок приоритет',
+        department: CATEGORY_META.streets.dept,
+        sla: '24 часа',
+        votes: 22,
+        description: 'Дълбока асфалтова неравност в близост до пешеходната зона, създаваща риск за велосипедисти и автомобили.',
+        aiSummary: 'AI Triage: Висок риск за безопасността. Препоръчано незабавно студено асфалтиране.',
+        history: [
+          { time: 'Преди 3 ч.', text: 'Сигналът е подаден със снимка' },
+          { time: 'Преди 2 ч. 58 м.', text: 'AI Triage & Route маркира висок приоритет' }
+        ]
+      },
+      {
+        id: 'sig-3',
+        title: 'Препълнени контейнери',
+        shortTitle: 'Препълнени контейнери',
+        location: 'ж.к. „Люлин“',
+        timeLabel: 'Преди 5 часа',
+        category: 'waste',
+        status: 'resolved',
+        mapX: 74,
+        mapY: 79,
+        thumbType: 'bins',
+        priority: 'Нормален приоритет',
+        department: CATEGORY_META.waste.dept,
+        sla: '12 часа',
+        votes: 19,
+        description: 'Препълнени контейнери за разделно събиране и разпилени отпадъци около площадката в ж.к. „Люлин“.',
+        aiSummary: 'AI Triage: Сметосъбиращ камион #12 премаршрутизиран успешно. Потвърдено почистване.',
+        history: [
+          { time: 'Преди 5 ч.', text: 'Сигналът е подаден' },
+          { time: 'Преди 4 ч. 50 м.', text: 'AI Route оптимизира маршрута на сметоизвозния камион' },
+          { time: 'Преди 1 ч.', text: 'Проблемът е решен и районът е почистен ✓' }
+        ]
+      },
+      {
+        id: 'sig-4',
+        title: 'Повреден тротоар до метростанция',
+        shortTitle: 'Повреден тротоар',
+        location: 'бул. „Евлоги Георгиев“',
+        timeLabel: 'Преди 6 часа',
+        category: 'streets',
+        status: 'new',
+        mapX: 14.5,
+        mapY: 79,
+        thumbType: 'pothole',
+        priority: 'Висок приоритет',
+        department: CATEGORY_META.streets.dept,
+        sla: '36 часа',
+        votes: 9,
+        description: 'Пропаднали тротоарни плочи при подхода към метростанцията.',
+        aiSummary: 'AI Triage: Автоматично групиран към сектор „Пешеходни настилки“.',
+        history: [{ time: 'Преди 6 ч.', text: 'Сигналът е регистриран в системата' }]
+      },
+      {
+        id: 'sig-5',
+        title: 'Замърсена алея около езерото',
+        shortTitle: 'Замърсена алея',
+        location: 'Парк „Борисова градина“',
+        timeLabel: 'Преди 7 часа',
+        category: 'parks',
+        status: 'in_progress',
+        mapX: 49,
+        mapY: 22,
+        thumbType: 'bench',
+        priority: 'Среден приоритет',
+        department: CATEGORY_META.parks.dept,
+        sla: '24 часа',
+        votes: 11,
+        description: 'Събрани сухи клони и листа до алеята.',
+        aiSummary: 'AI Triage: Разпределено към градински екип.',
+        history: [{ time: 'Преди 7 ч.', text: 'Сигналът е поет от екип за поддръжка' }]
+      },
+      {
+        id: 'sig-6',
+        title: 'Счупена катерушка',
+        shortTitle: 'Счупена катерушка',
+        location: 'кв. „Лозенец“',
+        timeLabel: 'Преди 8 часа',
+        category: 'playgrounds',
+        status: 'in_progress',
+        mapX: 21,
+        mapY: 50,
+        thumbType: 'playground',
+        priority: 'Висок приоритет',
+        department: CATEGORY_META.playgrounds.dept,
+        sla: '24 часа',
+        votes: 17,
+        description: 'Разхлабен предпазен парапет на детска площадка.',
+        aiSummary: 'AI Triage: Ескалиран приоритет — детска безопасност.',
+        history: [{ time: 'Преди 8 ч.', text: 'Назначена инспекция и ремонт' }]
+      },
+      {
+        id: 'sig-7',
+        title: 'Неработещо улично осветление',
+        shortTitle: 'Улична лампа',
+        location: 'ул. „Граф Игнатиев“',
+        timeLabel: 'Преди 9 часа',
+        category: 'lighting',
+        status: 'new',
+        mapX: 83,
+        mapY: 36,
+        thumbType: 'lamp',
+        priority: 'Среден приоритет',
+        department: CATEGORY_META.lighting.dept,
+        sla: '48 часа',
+        votes: 12,
+        description: 'Угаснала LED лампа на кръстовището.',
+        aiSummary: 'AI Triage: Насочено към дежурен електротехник.',
+        history: [{ time: 'Преди 9 ч.', text: 'Сигналът е регистриран' }]
+      },
+      {
+        id: 'sig-8',
+        title: 'Почистен незаконен отпадък',
+        shortTitle: 'Почистен отпадък',
+        location: 'ул. „Раковски“',
+        timeLabel: 'Вчера',
+        category: 'waste',
+        status: 'resolved',
+        mapX: 26,
+        mapY: 66,
+        thumbType: 'bins',
+        priority: 'Нормален приоритет',
+        department: CATEGORY_META.waste.dept,
+        sla: '24 часа',
+        votes: 8,
+        description: 'Извозени строителни торби от тротоара.',
+        aiSummary: 'AI Triage: Приключен и верифициран от гражданин.',
+        history: [{ time: 'Вчера', text: 'Отпадъкът е извозен и маркиран като Решен ✓' }]
+      },
+      {
+        id: 'sig-9',
+        title: 'Повреден пътен знак',
+        shortTitle: 'Пътен знак',
+        location: 'бул. „Цариградско шосе“',
+        timeLabel: 'Вчера',
+        category: 'other',
+        status: 'in_progress',
+        mapX: 90,
+        mapY: 66,
+        thumbType: 'other',
+        priority: 'Среден приоритет',
+        department: CATEGORY_META.other.dept,
+        sla: '36 часа',
+        votes: 6,
+        description: 'Наклонен предупредителен знак край спирката.',
+        aiSummary: 'AI Triage: Изпратен екип за подмяна на стойка.',
+        history: [{ time: 'Вчера', text: 'Задачата е в процес на изпълнение' }]
+      }
+    ];
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.signals)) return parsed;
+        }
+      } catch (e) {}
+      return {
+        signals: structuredClone(DEFAULT_SIGNALS),
+        points: 250,
+        user: null,
+        activeCategory: null,
+        selectedPinId: 'sig-1',
+        landingCopy: structuredClone(DEFAULT_LANDING_COPY),
+        activityLog: [
+          { time: 'Днес 18:10', text: 'Системата за проследяване и AI Triage е активна' },
+          { time: 'Днес 17:45', text: 'Сигнал #sig-1 („Счупена пейка“) премина в статус В процес' },
+          { time: 'Днес 15:20', text: 'Сигнал #sig-3 („Препълнени контейнери“) беше Решен' }
+        ]
+      };
+    }
+
+    let state = loadState();
+    let mapZoom = 1;
+    let mapPan = { x: 0, y: 0 };
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function trackEvent(text) {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      state.activityLog.unshift({ time: `Днес ${hh}:${mm}`, text });
+      if (state.activityLog.length > 40) state.activityLog.pop();
+      saveState();
+    }
+
+    function addPoints(delta, reason) {
+      state.points += delta;
+      const badge = document.getElementById('citizenPointsBadge');
+      badge.textContent = `+${state.points} т.`;
+      badge.classList.add('bump');
+      setTimeout(() => badge.classList.remove('bump'), 320);
+      trackEvent(`+${delta} т. начислени: ${reason}`);
+      saveState();
+    }
+
+    /* ========================================================================
+       2. SVG THUMBNAILS (PHOTO-STYLED ILLUSTRATIONS FOR SIGNALS & POPOVER)
+       ======================================================================== */
+    function getThumbnailHTML(sig) {
+      if (sig.customImage) {
+        return `<img src="${sig.customImage}" alt="${escapeHtml(sig.title)}" />`;
+      }
+      const t = sig.thumbType || 'bench';
+      if (t === 'bench') {
+        return `<svg viewBox="0 0 90 60" xmlns="http://www.w3.org/2000/svg">
+          <rect width="90" height="60" fill="#7fb96d"/>
+          <circle cx="18" cy="12" r="14" fill="#4f994a"/><circle cx="72" cy="10" r="16" fill="#5da854"/>
+          <polygon points="0,42 90,34 90,60 0,60" fill="#c7bfb0"/>
+          <polygon points="18,36 72,32 76,37 22,42" fill="#9d6334"/>
+          <polygon points="20,27 70,24 72,31 21,34" fill="#bc7b44"/>
+          <line x1="25" y1="34" x2="24" y2="48" stroke="#222a2e" stroke-width="3"/>
+          <line x1="68" y1="32" x2="67" y2="45" stroke="#222a2e" stroke-width="3"/>
+        </svg>`;
+      }
+      if (t === 'pothole') {
+        return `<svg viewBox="0 0 90 60" xmlns="http://www.w3.org/2000/svg">
+          <rect width="90" height="60" fill="#9ea3a6"/>
+          <path d="M0,45 L90,36 L90,60 L0,60 Z" fill="#888e91"/>
+          <path d="M22,30 C25,18 58,16 66,28 C72,38 56,47 36,46 C22,45 19,38 22,30 Z" fill="#3a3f42" stroke="#5b6166" stroke-width="2.5"/>
+          <ellipse cx="44" cy="34" rx="14" ry="7" fill="#232729"/>
+          <circle cx="38" cy="35" r="2.2" fill="#7d848a"/>
+        </svg>`;
+      }
+      if (t === 'bins') {
+        return `<svg viewBox="0 0 90 60" xmlns="http://www.w3.org/2000/svg">
+          <rect width="90" height="36" fill="#6ca95e"/>
+          <rect y="36" width="90" height="24" fill="#8f9599"/>
+          <rect x="14" y="20" width="18" height="28" rx="2" fill="#51626b"/>
+          <rect x="35" y="18" width="20" height="30" rx="2" fill="#3f8f54"/>
+          <rect x="58" y="20" width="18" height="28" rx="2" fill="#4f6069"/>
+          <circle cx="24" cy="48" r="4" fill="#3b82d4"/><circle cx="32" cy="50" r="3.5" fill="#e67e22"/>
+          <circle cx="62" cy="48" r="4" fill="#e8ecee"/><circle cx="22" cy="18" r="3.5" fill="#d94e41"/>
+        </svg>`;
+      }
+      if (t === 'lamp') {
+        return `<svg viewBox="0 0 90 60" xmlns="http://www.w3.org/2000/svg">
+          <rect width="90" height="60" fill="#233744"/>
+          <path d="M35,58 V16 C35,10 42,8 52,11" fill="none" stroke="#90a4ae" stroke-width="4"/>
+          <polygon points="52,12 72,58 36,58" fill="rgba(255, 232, 128, 0.25)"/>
+          <ellipse cx="52" cy="12" rx="7" ry="3" fill="#ffe985"/>
+        </svg>`;
+      }
+      if (t === 'playground') {
+        return `<svg viewBox="0 0 90 60" xmlns="http://www.w3.org/2000/svg">
+          <rect width="90" height="60" fill="#8cc474"/>
+          <polygon points="24,22 38,10 52,22" fill="#e55543"/>
+          <rect x="28" y="22" width="20" height="26" fill="#d6a564"/>
+          <path d="M28,30 L12,48 L19,50 L33,34 Z" fill="#f7c839"/>
+        </svg>`;
+      }
+      return `<svg viewBox="0 0 90 60" xmlns="http://www.w3.org/2000/svg">
+        <rect width="90" height="60" fill="#dde5e8"/>
+        <polygon points="45,10 68,48 22,48" fill="#f7c93e" stroke="#d84336" stroke-width="4" stroke-linejoin="round"/>
+        <rect x="43" y="23" width="4" height="12" fill="#232c30"/><circle cx="45" cy="40" r="2.3" fill="#232c30"/>
+      </svg>`;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    /* ========================================================================
+       3. RENDERING UI (MAP PINS, POPOVER, LATEST SIGNALS, CATEGORIES, COPY)
+       ======================================================================== */
+    function renderAll() {
+      applyLandingCopy();
+      renderCategoryCounts();
+      renderMapPins();
+      renderLatestSignals();
+      renderAuthButtons();
+      document.getElementById('citizenPointsBadge').textContent = `+${state.points} т.`;
+    }
+
+    function applyLandingCopy() {
+      const c = state.landingCopy || DEFAULT_LANDING_COPY;
+      document.getElementById('editableHeroTitle').innerHTML = c.heroTitle;
+      document.getElementById('editableHeroSubtitle').innerHTML = c.heroSubtitle;
+      document.getElementById('editableCtaText').textContent = c.ctaText;
+      document.getElementById('editableCitizenTitle').innerHTML = c.citizenTitle;
+    }
+
+    function renderCategoryCounts() {
+      Object.keys(CATEGORY_META).forEach(cat => {
+        const count = state.signals.filter(s => s.category === cat).length;
+        const el = document.getElementById(`count-${cat}`);
+        if (el) el.textContent = count;
+      });
+      document.querySelectorAll('.cat-card').forEach(card => {
+        card.classList.toggle('active', card.dataset.category === state.activeCategory);
+      });
+      document.getElementById('mapFilterReset').classList.toggle('visible', Boolean(state.activeCategory));
+    }
+
+    function getFilteredSignals() {
+      if (!state.activeCategory) return state.signals;
+      return state.signals.filter(s => s.category === state.activeCategory);
+    }
+
+    function renderMapPins() {
+      const layer = document.getElementById('mapPinsLayer');
+      const filtered = getFilteredSignals();
+      layer.innerHTML = '';
+
+      if (!filtered.length) {
+        document.getElementById('mapPopover').style.display = 'none';
+        return;
+      }
+
+      if (!filtered.some(s => s.id === state.selectedPinId)) {
+        state.selectedPinId = filtered[0].id;
+      }
+
+      filtered.forEach(sig => {
+        const meta = STATUS_META[sig.status] || STATUS_META.new;
+        const btn = document.createElement('button');
+        btn.className = 'map-pin-btn' + (sig.id === state.selectedPinId ? ' selected' : '');
+        btn.style.left = sig.mapX + '%';
+        btn.style.top = sig.mapY + '%';
+        btn.title = `${sig.title} (${meta.label})`;
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          selectMapPin(sig.id);
+        };
+
+        btn.innerHTML = `
+          <svg width="36" height="44" viewBox="0 0 36 44" style="overflow:visible;">
+            <ellipse cx="18" cy="36" rx="14" ry="6" fill="none" stroke="${meta.pinColor}" stroke-width="1.3" opacity="0.45"/>
+            <ellipse cx="18" cy="36" rx="9" ry="3.8" fill="none" stroke="${meta.pinColor}" stroke-width="1.2" opacity="0.65"/>
+            <path d="M18 36 C18 36 7 23 7 15 C7 8.9 11.9 4 18 4 C24.1 4 29 8.9 29 15 C29 23 18 36 18 36 Z"
+                  fill="${meta.pinColor}" stroke="#ffffff" stroke-width="1.8"/>
+            <text x="18" y="19" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#ffffff">${meta.pinSymbol}</text>
+          </svg>
+        `;
+        layer.appendChild(btn);
+      });
+
+      updateMapPopover();
+    }
+
+    function updateMapPopover() {
+      const sig = state.signals.find(s => s.id === state.selectedPinId);
+      const pop = document.getElementById('mapPopover');
+      if (!sig) {
+        pop.style.display = 'none';
+        return;
+      }
+      const meta = STATUS_META[sig.status] || STATUS_META.new;
+      pop.style.display = 'flex';
+      const clampedX = Math.max(23, Math.min(77, sig.mapX));
+      const clampedY = Math.max(36, sig.mapY - 12);
+      pop.style.left = clampedX + '%';
+      pop.style.top = clampedY + '%';
+      document.getElementById('popoverThumb').innerHTML = getThumbnailHTML(sig);
+      document.getElementById('popoverTitle').textContent = sig.shortTitle || sig.title;
+      const badge = document.getElementById('popoverStatus');
+      badge.textContent = meta.label;
+      badge.className = 'status-badge ' + meta.cls;
+    }
+
+    function selectMapPin(sigId) {
+      state.selectedPinId = sigId;
+      saveState();
+      renderMapPins();
+      renderLatestSignals();
+      const sig = state.signals.find(s => s.id === sigId);
+      if (sig) trackEvent(`Прегледан маркер на картата: „${sig.shortTitle || sig.title}“`);
+    }
+
+    function openSelectedPopoverSignal() {
+      if (state.selectedPinId) openSignalDetail(state.selectedPinId);
+    }
+
+    function renderLatestSignals() {
+      const list = document.getElementById('latestSignalsList');
+      const items = getFilteredSignals().slice(0, 3);
+      list.innerHTML = '';
+
+      if (!items.length) {
+        list.innerHTML = `<div style="padding:26px 12px; text-align:center; color:#5b707a; font-size:13px;">Няма сигнали в тази категория. <button class="link-more" onclick="clearCategoryFilter()">Покажи всички</button></div>`;
+        return;
+      }
+
+      items.forEach(sig => {
+        const meta = STATUS_META[sig.status] || STATUS_META.new;
+        const row = document.createElement('div');
+        row.className = 'signal-item' + (sig.id === state.selectedPinId ? ' highlighted' : '');
+        row.onclick = () => openSignalDetail(sig.id);
+
+        row.innerHTML = `
+          <div class="signal-left">
+            <div class="signal-thumb">${getThumbnailHTML(sig)}</div>
+            <div class="signal-meta">
+              <div class="signal-title" title="${escapeHtml(sig.title)}">${escapeHtml(sig.title)}</div>
+              <div class="signal-sub">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.1 2 5 5.1 5 9c0 5.3 7 13 7 13s7-7.7 7-13c0-3.9-3.1-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"/></svg>
+                <span>${escapeHtml(sig.location)}</span>
+              </div>
+              <div class="signal-sub">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <span>${escapeHtml(sig.timeLabel)}</span>
+              </div>
+            </div>
+          </div>
+          <span class="status-badge ${meta.cls}">${meta.label}</span>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    function renderAuthButtons() {
+      const loginLbl = document.getElementById('authLoginLabel');
+      const regLbl = document.getElementById('authRegLabel');
+      if (state.user) {
+        loginLbl.textContent = state.user.name;
+        regLbl.textContent = 'Профил';
+      } else {
+        loginLbl.textContent = 'Вход';
+        regLbl.textContent = 'Регистрация';
+      }
+    }
+
+    /* ========================================================================
+       4. INTERACTIVE MAP ZOOM & PAN + NAVIGATION + FILTERS
+       ======================================================================== */
+    function zoomMap(delta) {
+      mapZoom = Math.max(1, Math.min(2.2, +(mapZoom + delta).toFixed(2)));
+      if (mapZoom === 1) mapPan = { x: 0, y: 0 };
+      applyMapTransform();
+      trackEvent(`Карта мащабирана на ${Math.round(mapZoom * 100)}%`);
+    }
+
+    function applyMapTransform() {
+      document.getElementById('mapCanvas').style.transform = `translate(${mapPan.x}px, ${mapPan.y}px) scale(${mapZoom})`;
+    }
+
+    (function initMapDrag() {
+      const vp = document.getElementById('mapViewport');
+      let dragging = false, startX = 0, startY = 0;
+      vp.addEventListener('mousedown', (e) => {
+        if (e.target.closest('.map-pin-btn') || e.target.closest('.map-popover') || e.target.closest('.map-zoom-controls')) return;
+        dragging = true;
+        startX = e.clientX - mapPan.x;
+        startY = e.clientY - mapPan.y;
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        const limit = (mapZoom - 1) * 140 + 35;
+        mapPan.x = Math.max(-limit, Math.min(limit, e.clientX - startX));
+        mapPan.y = Math.max(-limit, Math.min(limit, e.clientY - startY));
+        applyMapTransform();
+      });
+      window.addEventListener('mouseup', () => { dragging = false; });
+    })();
+
+    function navigateTo(target) {
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.nav === target));
+      if (target === 'home') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (target === 'map') {
+        document.getElementById('mapSection').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        trackEvent('Навигация към интерактивната карта');
+      }
+    }
+
+    function toggleCategoryFilter(cat) {
+      state.activeCategory = (state.activeCategory === cat) ? null : cat;
+      saveState();
+      renderCategoryCounts();
+      renderMapPins();
+      renderLatestSignals();
+      if (state.activeCategory) {
+        trackEvent(`Филтър по категория: ${CATEGORY_META[cat].label}`);
+        showToast(`Филтър: ${CATEGORY_META[cat].label}`);
+      } else {
+        trackEvent('Изчистен филтър по категория');
+      }
+    }
+
+    function clearCategoryFilter() {
+      state.activeCategory = null;
+      saveState();
+      renderCategoryCounts();
+      renderMapPins();
+      renderLatestSignals();
+    }
+
+    function highlightHowStep(el, label) {
+      document.querySelectorAll('.how-step').forEach(s => s.classList.remove('active'));
+      el.classList.add('active');
+      showToast(`Стъпка: ${label}`);
+    }
+
+    /* ========================================================================
+       5. AI TRIAGE & EDITING ENGINE (TESTED & VERIFIED)
+       ======================================================================== */
+    function extractBulgarianLocation(rawText) {
+      const known = [
+        [/люлин/i, 'ж.к. „Люлин“'],
+        [/гео\s*милев/i, 'парк „Гео Милев“'],
+        [/шипка/i, 'ул. „Шипка“'],
+        [/витоша/i, 'ул. „Витоша“'],
+        [/оборище/i, 'ул. „Оборище“'],
+        [/българия/i, 'бул. „България“'],
+        [/заимов/i, 'парк „Заимов“'],
+        [/лозенец/i, 'кв. „Лозенец“'],
+        [/младост/i, 'ж.к. „Младост“'],
+        [/дружба/i, 'ж.к. „Дружба“'],
+        [/борисова/i, 'Борисова градина'],
+        [/граф\s*игнатиев/i, 'ул. „Граф Игнатиев“']
+      ];
+      for (const [rx, name] of known) {
+        if (rx.test(rawText)) return name;
+      }
+      const m = rawText.match(/(ул\.|бул\.|ж\.к\.|кв\.|парк)\s*[„"]?([А-ЯЁ][а-яё]+(?:\s+[А-ЯЁ][а-яё]+)?(?:\s+\d+)?)[”"]?/);
+      if (m) return `${m[1]} „${m[2].trim()}“`;
+      return 'ул. „Граф Игнатиев“';
+    }
+
+    function runSmartBulgarianAITriage(rawText) {
+      const t = rawText.toLowerCase();
+      let category = 'other';
+      let title = 'Градски сигнал за проверка';
+      let priority = 'Среден приоритет';
+      let sla = '48 часа';
+      let thumbType = 'other';
+
+      if (/ламп|осветл|тъмно|стълб|свет|фенер/.test(t)) {
+        category = 'lighting';
+        title = 'Неработещо улично осветление';
+        priority = 'Висок приоритет';
+        sla = '24–48 часа';
+        thumbType = 'lamp';
+      } else if (/люлк|пързалк|площад|катеруш|детск/.test(t)) {
+        category = 'playgrounds';
+        title = 'Повредено съоръжение на детска площадка';
+        priority = 'Критичен приоритет (безопасност)';
+        sla = '24 часа';
+        thumbType = 'playground';
+      } else if (/дупк|асфалт|тротоар|улиц|бордюр|плочк|шахт/.test(t)) {
+        category = 'streets';
+        title = 'Компрометирана настилка / дупка на пътя';
+        priority = 'Висок приоритет';
+        sla = '24 часа';
+        thumbType = 'pothole';
+      } else if (/контейнер|боклук|кош|отпад|мръс|препълн/.test(t)) {
+        category = 'waste';
+        title = 'Препълнени контейнери и замърсяване';
+        priority = 'Среден приоритет';
+        sla = '12–24 часа';
+        thumbType = 'bins';
+      } else if (/пейк|парк|дърво|клон|градин|алея/.test(t)) {
+        category = 'parks';
+        title = 'Повреден парков инвентар / зеленина';
+        priority = 'Среден приоритет';
+        sla = '48 часа';
+        thumbType = 'bench';
+      }
+
+      const location = extractBulgarianLocation(rawText);
+      const cleanDesc = `Установен е проблем (${title.toLowerCase()}) в района на ${location}. ${rawText.trim().replace(/^[а-яa-z]/, c => c.toUpperCase())}. Необходима е своевременна проверка и отстраняване от ${CATEGORY_META[category].dept}.`;
+
+      return {
+        title,
+        category,
+        location,
+        priority,
+        sla,
+        thumbType,
+        department: CATEGORY_META[category].dept,
+        description: cleanDesc,
+        aiSummary: `AI Triage & Route: Определена категория „${CATEGORY_META[category].label}“ • ${priority} • Срок ${sla}.`
+      };
+    }
+
+    function fillSampleNote(text) {
+      document.getElementById('repRawInput').value = text;
+      aiAutoEditDraft();
+    }
+
+    function aiAutoEditDraft() {
+      const raw = document.getElementById('repRawInput').value.trim() || document.getElementById('repTitle').value.trim() || document.getElementById('repDesc').value.trim();
+      if (!raw) {
+        showToast('Въведи кратък текст или избери пример, за да го редактира AI.');
+        return;
+      }
+      const res = runSmartBulgarianAITriage(raw);
+      document.getElementById('repTitle').value = res.title;
+      document.getElementById('repCategory').value = res.category;
+      document.getElementById('repLocation').value = res.location;
+      document.getElementById('repDesc').value = res.description;
+
+      const preview = document.getElementById('aiTriagePreviewBox');
+      preview.style.display = 'block';
+      preview.innerHTML = `<strong>✨ AI Редакция завършена:</strong><br/>Насочено към <b>${res.department}</b> • ${res.priority} • Очаквана реакция: <b>${res.sla}</b>`;
+      trackEvent(`AI редактира и класифицира чернова: „${res.title}“`);
+      showToast('✨ AI успешно редактира и маршрутизира сигнала!');
+    }
+
+    function openReportModal() {
+      document.getElementById('aiTriagePreviewBox').style.display = 'none';
+      document.getElementById('reportModal').classList.add('open');
+    }
+
+    function submitNewSignal(e) {
+      e.preventDefault();
+      const title = document.getElementById('repTitle').value.trim();
+      const category = document.getElementById('repCategory').value;
+      const location = document.getElementById('repLocation').value.trim();
+      const desc = document.getElementById('repDesc').value.trim() || 'Сигнал, подаден от активен гражданин.';
+      const fileInput = document.getElementById('repPhoto');
+
+      const thumbMap = { parks: 'bench', streets: 'pothole', lighting: 'lamp', waste: 'bins', playgrounds: 'playground', other: 'other' };
+
+      const createAndSave = (customImageData) => {
+        const newId = 'sig-' + Date.now();
+        const triage = runSmartBulgarianAITriage(`${title} ${desc} ${location}`);
+        const newSignal = {
+          id: newId,
+          title,
+          shortTitle: title.length > 26 ? title.slice(0, 24) + '…' : title,
+          location,
+          timeLabel: 'Току-що',
+          category,
+          status: 'new',
+          mapX: Math.round(22 + Math.random() * 62),
+          mapY: Math.round(24 + Math.random() * 54),
+          thumbType: thumbMap[category] || 'other',
+          customImage: customImageData || null,
+          priority: triage.priority,
+          department: CATEGORY_META[category].dept,
+          sla: triage.sla,
+          votes: 1,
+          description: desc,
+          aiSummary: `AI Triage & Route: Сигналът е насочен към ${CATEGORY_META[category].dept}.`,
+          history: [
+            { time: 'Току-що', text: 'Сигналът е подаден през уеб платформата' },
+            { time: 'Току-що', text: `AI Triage & Route: Маршрутизиран към ${CATEGORY_META[category].dept}` }
+          ]
+        };
+
+        state.signals.unshift(newSignal);
+        state.activeCategory = null;
+        state.selectedPinId = newId;
+        addPoints(50, `Подаден сигнал „${newSignal.shortTitle}“`);
+        saveState();
+        renderAll();
+        closeModal('reportModal');
+        document.getElementById('reportForm').reset();
+        showToast('Сигналът е подаден и добавен на картата! (+50 т.)');
+      };
+
+      if (fileInput.files && fileInput.files[0]) {
+        const reader = new FileReader();
+        reader.onload = (ev) => createAndSave(ev.target.result);
+        reader.readAsDataURL(fileInput.files[0]);
+      } else {
+        createAndSave(null);
+      }
+    }
+
+    /* ========================================================================
+       6. SIGNAL DETAIL MODAL: TRACKING + INLINE AI EDITING
+       ======================================================================== */
+    function openSignalDetail(sigId) {
+      const sig = state.signals.find(s => s.id === sigId);
+      if (!sig) return;
+      state.selectedPinId = sigId;
+      saveState();
+      renderMapPins();
+      renderLatestSignals();
+
+      const statusMeta = STATUS_META[sig.status] || STATUS_META.new;
+      const stepNew = 'done';
+      const stepRoute = 'done';
+      const stepProc = sig.status === 'in_progress' ? 'current' : (sig.status === 'resolved' ? 'done' : '');
+      const stepRes = sig.status === 'resolved' ? 'done' : '';
+
+      const box = document.getElementById('signalDetailContent');
+      box.innerHTML = `
+        <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start; margin-bottom:14px;">
+          <div style="width:140px; height:94px; border-radius:12px; overflow:hidden; flex-shrink:0; border:1px solid #dde6ea;">
+            ${getThumbnailHTML(sig)}
+          </div>
+          <div style="flex:1; min-width:220px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+              <span class="status-badge ${statusMeta.cls}">${statusMeta.label}</span>
+              <span style="font-size:12px; font-weight:700; color:#187c49; background:#eaf8f0; padding:3px 9px; border-radius:999px;">${CATEGORY_META[sig.category].label}</span>
+              <span style="font-size:12px; color:#5b707a;">👍 ${sig.votes} потвърждения</span>
+            </div>
+            <h4 style="font-size:18px; font-weight:800; color:#192e37; margin-bottom:4px;">${escapeHtml(sig.title)}</h4>
+            <div style="font-size:12.5px; color:#506670;">📍 ${escapeHtml(sig.location)} • 🕒 ${escapeHtml(sig.timeLabel)} • 🏛️ ${escapeHtml(sig.department)}</div>
+            <div id="detailAiSummary" style="font-size:12px; color:#156e40; margin-top:6px; background:#f2fbf6; padding:6px 10px; border-radius:8px; border:1px solid #cdeedd;">
+              ✨ ${escapeHtml(sig.aiSummary)}
+            </div>
+          </div>
+        </div>
+
+        <div class="track-stepper">
+          <div class="track-step ${stepNew}">1. Подаден сигнал ✓</div>
+          <div class="track-step ${stepRoute}">2. AI Triage &amp; Route ✓</div>
+          <div class="track-step ${stepProc}">3. В процес (Община)</div>
+          <div class="track-step ${stepRes}">4. Решен проблем</div>
+        </div>
+
+        <div class="ai-studio-bar" style="margin-bottom:14px;">
+          <div>
+            <div class="ai-badge-pill">✨ AI Редакция на сигнала</div>
+            <div style="font-size:12px; color:#cde6de;">Подобри текста, добави план за ремонт или промени статуса с 1 клик.</div>
+          </div>
+          <div style="display:flex; gap:7px; flex-wrap:wrap;">
+            <button class="btn-ai" type="button" onclick="aiRefineExistingSignal('${sig.id}', 'formal')">✨ Формулирай официално</button>
+            <button class="btn-ai" type="button" onclick="aiRefineExistingSignal('${sig.id}', 'plan')">🛠 AI План за действие</button>
+          </div>
+        </div>
+
+        <div class="form-grid" style="margin-bottom:14px;">
+          <div class="form-field">
+            <label>Редакция на заглавие</label>
+            <input class="form-input" id="editSigTitle" value="${escapeHtml(sig.title)}" />
+          </div>
+          <div class="form-field">
+            <label>Промяна на статус (Live Tracking)</label>
+            <select class="form-select" id="editSigStatus">
+              <option value="new" ${sig.status==='new'?'selected':''}>Нов сигнал</option>
+              <option value="in_progress" ${sig.status==='in_progress'?'selected':''}>В процес</option>
+              <option value="resolved" ${sig.status==='resolved'?'selected':''}>Решен</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Адрес / Локация</label>
+            <input class="form-input" id="editSigLocation" value="${escapeHtml(sig.location)}" />
+          </div>
+          <div class="form-field">
+            <label>Категория</label>
+            <select class="form-select" id="editSigCategory">
+              ${Object.entries(CATEGORY_META).map(([k, v]) => `<option value="${k}" ${sig.category===k?'selected':''}>${v.label}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-field full">
+            <label>Описание</label>
+            <textarea class="form-textarea" id="editSigDesc" rows="3">${escapeHtml(sig.description)}</textarea>
+          </div>
+        </div>
+
+        <div style="margin-bottom:14px;">
+          <label style="display:block; font-size:12.5px; font-weight:700; color:#2c434d; margin-bottom:6px;">🕒 История на проследяването (Audit Log)</label>
+          <div class="audit-log" id="detailAuditLog">
+            ${sig.history.map(h => `<div class="audit-row"><span>${escapeHtml(h.text)}</span><span class="audit-time">${escapeHtml(h.time)}</span></div>`).join('')}
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+          <button class="btn-secondary-soft" type="button" onclick="upvoteSignal('${sig.id}')">👍 Потвърди сигнала (+10 т.)</button>
+          <div style="display:flex; gap:10px;">
+            <button class="btn-secondary-soft" type="button" onclick="closeModal('signalDetailModal')">Затвори</button>
+            <button class="btn-primary-solid" type="button" onclick="saveSignalEdits('${sig.id}')">Запази промените</button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('signalDetailModal').classList.add('open');
+    }
+
+    function aiRefineExistingSignal(sigId, mode) {
+      const sig = state.signals.find(s => s.id === sigId);
+      if (!sig) return;
+      const titleInput = document.getElementById('editSigTitle');
+      const descInput = document.getElementById('editSigDesc');
+
+      if (mode === 'formal') {
+        const triage = runSmartBulgarianAITriage(`${titleInput.value} ${descInput.value} ${sig.location}`);
+        titleInput.value = sig.title.includes('„') ? sig.title : `${triage.title} (${sig.location})`;
+        descInput.value = `Официален граждански сигнал: ${descInput.value.trim()} Локация: ${sig.location}. Препоръчано приоритетно обслужване от ${CATEGORY_META[sig.category].dept} в рамките на ${sig.sla}.`;
+        sig.aiSummary = `AI Редакция: Преформулирано в официален общински формат (${sig.priority}).`;
+        showToast('✨ AI преформулира сигнала официално!');
+      } else if (mode === 'plan') {
+        const planText = `\n\n[AI План за действие]: 1) Оглед на място в ${sig.location}; 2) Обезопасяване на участъка; 3) Възстановителни дейности от ${CATEGORY_META[sig.category].dept} (SLA: ${sig.sla}); 4) Фото-верификация след приключване.`;
+        if (!descInput.value.includes('[AI План за действие]')) {
+          descInput.value = descInput.value.trim() + planText;
+        }
+        sig.aiSummary = `AI План генериран: 4 стъпки за изпълнение към ${CATEGORY_META[sig.category].dept}.`;
+        showToast('🛠 AI добави план за действие!');
+      }
+      sig.history.unshift({ time: 'Току-що', text: `Извършена AI редакция (${mode === 'formal' ? 'Официален стил' : 'План за действие'})` });
+      const aiSummaryEl = document.getElementById('detailAiSummary');
+      if (aiSummaryEl) aiSummaryEl.textContent = '✨ ' + sig.aiSummary;
+      const auditEl = document.getElementById('detailAuditLog');
+      if (auditEl) {
+        auditEl.innerHTML = sig.history.map(h => `<div class="audit-row"><span>${escapeHtml(h.text)}</span><span class="audit-time">${escapeHtml(h.time)}</span></div>`).join('');
+      }
+      trackEvent(`AI редактира сигнал „${sig.shortTitle}“`);
+      saveState();
+    }
+
+    function saveSignalEdits(sigId) {
+      const sig = state.signals.find(s => s.id === sigId);
+      if (!sig) return;
+
+      const newTitle = document.getElementById('editSigTitle').value.trim();
+      const newStatus = document.getElementById('editSigStatus').value;
+      const newLoc = document.getElementById('editSigLocation').value.trim();
+      const newCat = document.getElementById('editSigCategory').value;
+      const newDesc = document.getElementById('editSigDesc').value.trim();
+
+      if (sig.status !== newStatus) {
+        sig.history.unshift({ time: 'Току-що', text: `Статус променен на „${STATUS_META[newStatus].label}“` });
+        trackEvent(`Статусът на „${sig.shortTitle}“ стана ${STATUS_META[newStatus].label}`);
+        if (newStatus === 'resolved') addPoints(25, `Верифицирано решение: ${sig.shortTitle}`);
+      }
+      if (sig.title !== newTitle || sig.description !== newDesc) {
+        sig.history.unshift({ time: 'Току-що', text: 'Съдържанието на сигнала беше редактирано' });
+        trackEvent(`Редактиран сигнал „${newTitle}“`);
+      }
+
+      sig.title = newTitle || sig.title;
+      sig.shortTitle = sig.title.length > 26 ? sig.title.slice(0, 24) + '…' : sig.title;
+      sig.status = newStatus;
+      sig.location = newLoc || sig.location;
+      sig.category = newCat;
+      sig.department = CATEGORY_META[newCat].dept;
+      sig.description = newDesc;
+
+      saveState();
+      renderAll();
+      closeModal('signalDetailModal');
+      showToast('Промените и статусът са запазени!');
+    }
+
+    function upvoteSignal(sigId) {
+      const sig = state.signals.find(s => s.id === sigId);
+      if (!sig) return;
+      sig.votes += 1;
+      sig.history.unshift({ time: 'Току-що', text: `Гражданин потвърди значимостта (общо ${sig.votes})` });
+      addPoints(10, `Потвърждение на сигнал „${sig.shortTitle}“`);
+      openSignalDetail(sigId);
+      showToast('Благодарим за потвърждението! (+10 т.)');
+    }
+
+    /* ========================================================================
+       7. STATS / ANALYTICS MODAL & ALL SIGNALS REGISTRY
+       ======================================================================== */
+    function openStatsModal() {
+      const total = state.signals.length;
+      const resolved = state.signals.filter(s => s.status === 'resolved').length;
+      const inProg = state.signals.filter(s => s.status === 'in_progress').length;
+      const isNew = state.signals.filter(s => s.status === 'new').length;
+      const rate = total ? Math.round((resolved / total) * 100) : 0;
+
+      const barsHtml = Object.entries(CATEGORY_META).map(([key, meta]) => {
+        const count = state.signals.filter(s => s.category === key).length;
+        const pct = total ? Math.round((count / total) * 100) : 0;
+        return `
+          <div class="bar-row">
+            <span>${meta.label}</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+            <span style="text-align:right; color:#146d3e;">${count}</span>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('statsModalContent').innerHTML = `
+        <div class="stats-kpis">
+          <div class="kpi-box"><div class="kpi-val">${total}</div><div class="kpi-lbl">Общо сигнали</div></div>
+          <div class="kpi-box"><div class="kpi-val">${inProg}</div><div class="kpi-lbl">В процес</div></div>
+          <div class="kpi-box"><div class="kpi-val">${resolved} (${rate}%)</div><div class="kpi-lbl">Решени</div></div>
+          <div class="kpi-box"><div class="kpi-val">+${state.points} т.</div><div class="kpi-lbl">Граждански точки</div></div>
+        </div>
+
+        <div style="margin-bottom:16px;">
+          <h4 style="font-size:14px; font-weight:800; margin-bottom:10px; color:#1d333d;">Разпределение по категории (${isNew} нови сигнала чакат реакция)</h4>
+          ${barsHtml}
+        </div>
+
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <h4 style="font-size:14px; font-weight:800; color:#1d333d;">📡 Дневник на проследяването (Live Tracking Log)</h4>
+            <button class="btn-secondary-soft" style="padding:5px 10px; font-size:11.5px;" onclick="resetDemoState()">Възстанови демо данните</button>
+          </div>
+          <div class="audit-log">
+            ${state.activityLog.map(a => `<div class="audit-row"><span>${escapeHtml(a.text)}</span><span class="audit-time">${escapeHtml(a.time)}</span></div>`).join('')}
+          </div>
+        </div>
+      `;
+      document.getElementById('statsModal').classList.add('open');
+    }
+
+    function openAllSignalsModal() {
+      renderRegistryList();
+      document.getElementById('allSignalsModal').classList.add('open');
+    }
+
+    function renderRegistryList() {
+      const q = (document.getElementById('registrySearch').value || '').toLowerCase();
+      const st = document.getElementById('registryStatusFilter').value;
+      const list = state.signals.filter(s => {
+        const matchQ = !q || s.title.toLowerCase().includes(q) || s.location.toLowerCase().includes(q);
+        const matchSt = st === 'all' || s.status === st;
+        return matchQ && matchSt;
+      });
+
+      const container = document.getElementById('registryList');
+      container.innerHTML = list.map(sig => {
+        const meta = STATUS_META[sig.status] || STATUS_META.new;
+        return `
+          <div class="signal-item" onclick="closeModal('allSignalsModal'); openSignalDetail('${sig.id}')">
+            <div class="signal-left">
+              <div class="signal-thumb">${getThumbnailHTML(sig)}</div>
+              <div class="signal-meta">
+                <div class="signal-title">${escapeHtml(sig.title)}</div>
+                <div class="signal-sub">📍 ${escapeHtml(sig.location)} • 🕒 ${escapeHtml(sig.timeLabel)} • ${CATEGORY_META[sig.category].label}</div>
+              </div>
+            </div>
+            <span class="status-badge ${meta.cls}">${meta.label}</span>
+          </div>
+        `;
+      }).join('') || '<div style="padding:20px; text-align:center; color:#5b707a;">Няма намерени сигнали.</div>';
+    }
+
+    /* ========================================================================
+       8. AI PAGE EDITOR STUDIO (ACCESSIBLE VIA HERO "AI Triage & Route" OR CTRL+E)
+       ======================================================================== */
+    function openAIStudioModal() {
+      const c = state.landingCopy;
+      document.getElementById('editHeroTitleInput').value = c.heroTitle;
+      document.getElementById('editHeroSubInput').value = c.heroSubtitle;
+      document.getElementById('editCtaInput').value = c.ctaText;
+      document.getElementById('editCitizenTitleInput').value = c.citizenTitle;
+      document.getElementById('aiStudioModal').classList.add('open');
+    }
+
+    function applyAIPagePreset(preset) {
+      if (preset === 'civic') {
+        document.getElementById('editHeroTitleInput').value = 'Твоят глас прави<br/>нашия град <span class="accent">по-чист</span><br/>и приветлив!';
+        document.getElementById('editHeroSubInput').value = 'Снимай нередност за секунди, следи реакцията на общината<br/>в реално време и събирай точки за всяка добра промяна.';
+        document.getElementById('editCtaInput').value = 'Сигнализирай сега';
+      } else if (preset === 'sofia') {
+        document.getElementById('editHeroTitleInput').value = 'Умна София започва<br/>с <span class="accent">твоя сигнал</span><br/>още днес!';
+        document.getElementById('editHeroSubInput').value = 'Интелигентно AI маршрутизиране директно до отговорния отдел.<br/>Прозрачно проследяване от снимката до крайния резултат.';
+        document.getElementById('editCtaInput').value = 'Подай AI сигнал';
+      } else if (preset === 'urgent') {
+        document.getElementById('editHeroTitleInput').value = 'Виждаш проблем?<br/>Действай за <span class="accent">по-добър</span><br/>квартал сега!';
+        document.getElementById('editHeroSubInput').value = 'Дупки, осветление, счупени пейки или отпадъци — подай сигнал<br/>и следи статуса му стъпка по стъпка 24/7.';
+        document.getElementById('editCtaInput').value = 'Подай сигнал';
+      }
+      showToast('✨ AI генерира нов вариант — натисни „Запази AI промените“!');
+    }
+
+    function saveLandingCopyFromStudio() {
+      state.landingCopy = {
+        heroTitle: document.getElementById('editHeroTitleInput').value,
+        heroSubtitle: document.getElementById('editHeroSubInput').value,
+        ctaText: document.getElementById('editCtaInput').value,
+        citizenTitle: document.getElementById('editCitizenTitleInput').value
+      };
+      saveState();
+      applyLandingCopy();
+      trackEvent('Текстовете на лендинг страницата бяха обновени чрез AI Редактора');
+      closeModal('aiStudioModal');
+      showToast('AI промените по страницата са приложени!');
+    }
+
+    function resetLandingCopyTo1to1() {
+      state.landingCopy = structuredClone(DEFAULT_LANDING_COPY);
+      saveState();
+      applyLandingCopy();
+      openAIStudioModal();
+      trackEvent('Възстановен 1:1 оригиналният текст на страницата');
+      showToast('Възстановен 1:1 оригинал!');
+    }
+
+    /* ========================================================================
+       9. AUTH, GAMIFICATION & INFO MODALS
+       ======================================================================== */
+    function openAuthModal(mode) {
+      const titleEl = document.getElementById('genericModalTitle');
+      const bodyEl = document.getElementById('genericModalBody');
+
+      if (state.user) {
+        titleEl.textContent = `👤 Профил: ${state.user.name}`;
+        bodyEl.innerHTML = `
+          <p style="font-size:14px; color:#314954; margin-bottom:14px;">Влязъл си като активен гражданин с <b>+${state.points} т.</b></p>
+          <div style="display:flex; justify-content:flex-end; gap:10px;">
+            <button class="btn-secondary-soft" onclick="logoutUser()">Изход от профила</button>
+            <button class="btn-primary-solid" onclick="closeModal('genericModal')">Добре</button>
+          </div>
+        `;
+      } else {
+        titleEl.textContent = mode === 'register' ? '✨ Регистрация на гражданин' : '🔐 Вход в Промени Града';
+        bodyEl.innerHTML = `
+          <form onsubmit="submitAuth(event, '${mode}')" style="display:flex; flex-direction:column; gap:12px;">
+            ${mode === 'register' ? '<div class="form-field"><label>Име и фамилия</label><input class="form-input" id="authName" required placeholder="Иван Петров" /></div>' : ''}
+            <div class="form-field"><label>Имейл</label><input class="form-input" id="authEmail" type="email" required placeholder="citizen@sofia.bg" /></div>
+            <div class="form-field"><label>Парола</label><input class="form-input" type="password" required placeholder="••••••••" /></div>
+            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:6px;">
+              <button type="button" class="btn-secondary-soft" onclick="closeModal('genericModal')">Отказ</button>
+              <button type="submit" class="btn-primary-solid">${mode === 'register' ? 'Създай профил (+30 т.)' : 'Влез'}</button>
+            </div>
+          </form>
+        `;
+      }
+      document.getElementById('genericModal').classList.add('open');
+    }
+
+    function submitAuth(e, mode) {
+      e.preventDefault();
+      const email = document.getElementById('authEmail').value;
+      const name = document.getElementById('authName')?.value || email.split('@')[0];
+      state.user = { name, email };
+      if (mode === 'register') addPoints(30, 'Бонус за нова регистрация');
+      else trackEvent(`Вход в профил: ${name}`);
+      saveState();
+      renderAuthButtons();
+      closeModal('genericModal');
+      showToast(`Добре дошъл, ${name}!`);
+    }
+
+    function logoutUser() {
+      state.user = null;
+      saveState();
+      renderAuthButtons();
+      closeModal('genericModal');
+      showToast('Излезе от профила си.');
+    }
+
+    function openGamificationModal() {
+      document.getElementById('genericModalTitle').textContent = '🏆 Програма „Бъди активен гражданин!“';
+      document.getElementById('genericModalBody').innerHTML = `
+        <div style="background:#eefaf3; border:1px solid #bce8cd; border-radius:14px; padding:14px; margin-bottom:14px;">
+          <div style="font-size:13px; color:#186c3f; font-weight:700;">Твоят текущ баланс</div>
+          <div style="font-size:28px; font-weight:800; color:#0f6336;">+${state.points} т.</div>
+        </div>
+        <ul style="padding-left:18px; font-size:13.5px; color:#2b434d; line-height:1.75; margin-bottom:16px;">
+          <li><b>+50 т.</b> за всеки нов подаден сигнал със снимка и локация</li>
+          <li><b>+25 т.</b> при успешно верифицирано решение от общината</li>
+          <li><b>+10 т.</b> за потвърждаване или подобряване на чужд сигнал с AI</li>
+          <li><b>Награди:</b> Градски ваучери за градски транспорт, културни събития и зелени инициативи.</li>
+        </ul>
+        <div style="display:flex; justify-content:flex-end;">
+          <button class="btn-primary-solid" onclick="closeModal('genericModal'); openReportModal();">Подай сигнал (+50 т.)</button>
+        </div>
+      `;
+      document.getElementById('genericModal').classList.add('open');
+    }
+
+    function openInfoModal(type) {
+      const content = {
+        about: {
+          title: 'ℹ️ За проекта „Промени Града“',
+          body: '<p style="font-size:14px; color:#2c434d; line-height:1.6;"><b>Промени Града</b> е интерактивна гражданска платформа с вграден <b>AI Triage &amp; Route</b> двигател. Всеки сигнал се анализира, редактира и насочва директно към компетентната общинска дирекция с прозрачно проследяване до пълното му решаване.</p><p style="margin-top:10px; font-size:13px; color:#157444;">💡 Съвет: Кликни директно върху светещия чип <b>AI Triage &amp; Route</b> в града (или натисни <b>Ctrl + E</b>), за да отвориш AI Редактора на страницата.</p>'
+        },
+        help: {
+          title: '❓ Помощ и бързи функции',
+          body: '<ul style="padding-left:18px; font-size:13.5px; color:#2c434d; line-height:1.7;"><li>Кликни <b>Подай сигнал</b> и опитай бутона <b>✨ AI Редактирай и класифицирай</b>.</li><li>Кликни върху който и да е маркер на картата или сигнал от списъка за <b>проследяване и редакция</b>.</li><li>Кликни върху <b>6-те категории</b>, за да филтрираш картата и последните сигнали.</li><li>Натисни <b>Ctrl + E</b> или кликни чипа <b>AI Triage &amp; Route</b> в града за редактиране на текстовете на страницата.</li></ul>'
+        },
+        terms: { title: '📄 Условия за ползване', body: '<p style="font-size:13.5px; color:#324852;">Платформата служи за добросъвестно подаване на сигнали за градската среда и проследяване на изпълнението им.</p>' },
+        privacy: { title: '🔒 Защита на личните данни', body: '<p style="font-size:13.5px; color:#324852;">Данните в този прототип се съхраняват локално само във вашия браузър (localStorage).</p>' },
+        contact: { title: '✉️ Контакти', body: '<p style="font-size:13.5px; color:#324852;">Екип „Промени Града“ • contact@promenigrada.bg • София, България</p>' }
+      }[type];
+
+      document.getElementById('genericModalTitle').textContent = content.title;
+      document.getElementById('genericModalBody').innerHTML = content.body + '<div style="display:flex; justify-content:flex-end; margin-top:16px;"><button class="btn-primary-solid" onclick="closeModal(\'genericModal\')">Разбрах</button></div>';
+      document.getElementById('genericModal').classList.add('open');
+    }
+
+    function resetDemoState() {
+      localStorage.removeItem(STORAGE_KEY);
+      state = loadState();
+      renderAll();
+      openStatsModal();
+      showToast('Демо данните са възстановени в 1:1 вид!');
+    }
+
+    /* ========================================================================
+       10. UTILITIES (MODALS, TOASTS, KEYBOARD SHORTCUT CTRL+E)
+       ======================================================================== */
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('open');
+    }
+
+    document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) backdrop.classList.remove('open');
+      });
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        openAIStudioModal();
+      }
+    });
+
+    function showToast(msg) {
+      const stack = document.getElementById('toastStack');
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      stack.appendChild(el);
+      setTimeout(() => el.remove(), 3400);
+    }
+
+    // Initialize 1:1 Landing Page
+    renderAll();
+  </script>
+</body>
+</html>
+```

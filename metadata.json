@@ -1,0 +1,6 @@
+{
+  "name": "Iron",
+  "description": "Minimalist monochrome fitness, AI training split & allergy-safe nutrition, precision rotary rest timer, PR trophy milestones, and social arena app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

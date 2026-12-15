@@ -1,0 +1,475 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidGoalPhase(phase) {
+      return phase in ['BULK', 'LEAN_BULK', 'MAINTENANCE', 'CUT', 'AGGRESSIVE_CUT'];
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('handle' in data) || (data.handle is string && data.handle.size() <= 32)) &&
+             (!('bannerUri' in data) || (data.bannerUri is string && data.bannerUri.size() <= 600)) &&
+             (!('avatarUri' in data) || (data.avatarUri is string && data.avatarUri.size() <= 600)) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 240)) &&
+             (!('unitSystem' in data) || data.unitSystem in ['EU_METRIC', 'US_IMPERIAL']) &&
+             (!('weightKg' in data) || (data.weightKg is number && data.weightKg >= 20 && data.weightKg <= 400)) &&
+             (!('heightCm' in data) || (data.heightCm is number && data.heightCm >= 90 && data.heightCm <= 260)) &&
+             (!('allergies' in data) || (data.allergies is list && data.allergies.size() <= 20)) &&
+             isValidGoalPhase(data.goalPhase) &&
+             data.dailyCalories is int && data.dailyCalories >= 800 && data.dailyCalories <= 8000 &&
+             data.onboardingCompleted is bool &&
+             data.publicProfile is bool &&
+             (!('darkMode' in data) || data.darkMode is bool) &&
+             (!('twoFactorEnabled' in data) || data.twoFactorEnabled is bool) &&
+             (!('pinnedBadges' in data) || (data.pinnedBadges is list && data.pinnedBadges.size() <= 3)) &&
+             (!('restDaysOfWeek' in data) || (data.restDaysOfWeek is list && data.restDaysOfWeek.size() <= 6)) &&
+             (!('holidayModeEnabled' in data) || data.holidayModeEnabled is bool) &&
+             (!('holidayUntilMs' in data) || (data.holidayUntilMs is int && data.holidayUntilMs >= 0)) &&
+             (!('streakFreezeUntilMs' in data) || (data.streakFreezeUntilMs is int && data.streakFreezeUntilMs >= 0)) &&
+             (!('totalLiftUpgradeKg' in data) || (data.totalLiftUpgradeKg is number && data.totalLiftUpgradeKg >= 0 && data.totalLiftUpgradeKg <= 50000)) &&
+             (!('exerciseUpgrades' in data) || (data.exerciseUpgrades is map && data.exerciseUpgrades.size() <= 30)) &&
+             (!('waterLiters' in data) || (data.waterLiters is number && data.waterLiters >= 0 && data.waterLiters <= 25)) &&
+             (!('loggedDrinks' in data) || (data.loggedDrinks is list && data.loggedDrinks.size() <= 30)) &&
+             (!('supplementsChecked' in data) || (data.supplementsChecked is list && data.supplementsChecked.size() <= 20)) &&
+             (!('customSupplements' in data) || (data.customSupplements is list && data.customSupplements.size() <= 15)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAthleteProfile(data, profileId) {
+      return data.userId is string && data.userId == profileId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('handle' in data) || (data.handle is string && data.handle.size() <= 32)) &&
+             (!('bannerUri' in data) || (data.bannerUri is string && data.bannerUri.size() <= 600)) &&
+             (!('avatarUri' in data) || (data.avatarUri is string && data.avatarUri.size() <= 600)) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 240)) &&
+             isValidGoalPhase(data.goalPhase) &&
+             data.publicProfile is bool &&
+             (!('hideWeightStats' in data) || data.hideWeightStats is bool) &&
+             data.monthlyTrophies is int && data.monthlyTrophies >= 0 && data.monthlyTrophies <= 100000 &&
+             data.lifetimeTrophies is int && data.lifetimeTrophies >= 0 && data.lifetimeTrophies <= 1000000 &&
+             data.trophyMonthKey is string && data.trophyMonthKey.size() >= 6 && data.trophyMonthKey.size() <= 16 &&
+             (!('totalLiftUpgradeKg' in data) || (data.totalLiftUpgradeKg is number && data.totalLiftUpgradeKg >= 0 && data.totalLiftUpgradeKg <= 50000)) &&
+             (!('bestUpgradeExercise' in data) || (data.bestUpgradeExercise is string && data.bestUpgradeExercise.size() <= 100)) &&
+             (!('bestUpgradeDeltaKg' in data) || (data.bestUpgradeDeltaKg is number && data.bestUpgradeDeltaKg >= 0 && data.bestUpgradeDeltaKg <= 1000)) &&
+             (!('bestUpgradePercent' in data) || (data.bestUpgradePercent is number && data.bestUpgradePercent >= 0 && data.bestUpgradePercent <= 10000)) &&
+             (!('exerciseUpgrades' in data) || (data.exerciseUpgrades is map && data.exerciseUpgrades.size() <= 30)) &&
+             (!('streakDays' in data) || (data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000)) &&
+             (!('pinnedBadges' in data) || (data.pinnedBadges is list && data.pinnedBadges.size() <= 3)) &&
+             (!('followersCount' in data) || (data.followersCount is int && data.followersCount >= 0 && data.followersCount <= 10000000)) &&
+             (!('followingCount' in data) || (data.followingCount is int && data.followingCount >= 0 && data.followingCount <= 1000000)) &&
+             (!('totalLikesCount' in data) || (data.totalLikesCount is int && data.totalLikesCount >= 0 && data.totalLikesCount <= 10000000)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorkoutPlan(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.splitType is string && data.splitType.size() >= 1 && data.splitType.size() <= 60 &&
+             data.daysPerWeek is int && data.daysPerWeek >= 1 && data.daysPerWeek <= 7 &&
+             (!('focusDay' in data) || (data.focusDay is string && data.focusDay.size() <= 120)) &&
+             data.exercises is list && data.exercises.size() <= 20 &&
+             (!('sourceAuthorName' in data) || (data.sourceAuthorName is string && data.sourceAuthorName.size() <= 60)) &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorkoutLog(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.exerciseName is string && data.exerciseName.size() >= 1 && data.exerciseName.size() <= 100 &&
+             data.weightKg is number && data.weightKg >= 0 && data.weightKg <= 1000 &&
+             data.reps is int && data.reps >= 1 && data.reps <= 500 &&
+             (!('setNumber' in data) || (data.setNumber is int && data.setNumber >= 1 && data.setNumber <= 50)) &&
+             (!('totalSets' in data) || (data.totalSets is int && data.totalSets >= 1 && data.totalSets <= 50)) &&
+             data.prType in ['NONE', 'REP_PR', 'WEIGHT_PR'] &&
+             data.trophiesAwarded is int && data.trophiesAwarded >= 0 && data.trophiesAwarded <= 3 &&
+             data.monthKey is string && data.monthKey.size() >= 6 && data.monthKey.size() <= 16 &&
+             data.completed is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidMealItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.mealSlot is string && data.mealSlot.size() >= 1 && data.mealSlot.size() <= 40 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 600)) &&
+             data.calories is int && data.calories >= 0 && data.calories <= 5000 &&
+             data.proteinG is int && data.proteinG >= 0 && data.proteinG <= 400 &&
+             data.carbsG is int && data.carbsG >= 0 && data.carbsG <= 600 &&
+             data.fatsG is int && data.fatsG >= 0 && data.fatsG <= 300 &&
+             (!('waterMl' in data) || (data.waterMl is int && data.waterMl >= 0 && data.waterMl <= 3000)) &&
+             (!('isCustom' in data) || data.isCustom is bool) &&
+             (!('allergySafeTags' in data) || (data.allergySafeTags is list && data.allergySafeTags.size() <= 15 && (data.allergySafeTags.size() == 0 || data.allergySafeTags[0] is string))) &&
+             (!('ingredients' in data) || (data.ingredients is list && data.ingredients.size() <= 25 && (data.ingredients.size() == 0 || data.ingredients[0] is string))) &&
+             data.eaten is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProgressEntry(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 40 &&
+             data.weightKg is number && data.weightKg >= 20 && data.weightKg <= 400 &&
+             (!('photoUri' in data) || (data.photoUri is string && data.photoUri.size() <= 600)) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 300)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidFollowing(data, userId, targetUid) {
+      return data.userId is string && data.userId == userId &&
+             data.targetUid is string && data.targetUid == targetUid &&
+             data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 60 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidTrophyArchive(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.monthKey is string && data.monthKey.size() >= 6 && data.monthKey.size() <= 16 &&
+             data.monthLabel is string && data.monthLabel.size() >= 1 && data.monthLabel.size() <= 40 &&
+             data.trophies is int && data.trophies >= 0 && data.trophies <= 100000 &&
+             data.finalRank is int && data.finalRank >= 1 && data.finalRank <= 1000000 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidArenaPost(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.postType in ['PR_MILESTONE', 'WORKOUT_SPLIT', 'PROGRESS_UPDATE', 'LIFT_MEDIA'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+             data.visibility == 'PUBLIC' &&
+             (!('mediaUri' in data) || (data.mediaUri is string && data.mediaUri.size() <= 700)) &&
+             (!('mediaType' in data) || (data.mediaType in ['NONE', 'IMAGE', 'VIDEO'])) &&
+             (!('exerciseName' in data) || (data.exerciseName is string && data.exerciseName.size() <= 100)) &&
+             (!('liftDeltaKg' in data) || (data.liftDeltaKg is number && data.liftDeltaKg >= 0 && data.liftDeltaKg <= 1000)) &&
+             (!('prWeightKg' in data) || (data.prWeightKg is number && data.prWeightKg >= 0 && data.prWeightKg <= 1000)) &&
+             (!('prReps' in data) || (data.prReps is int && data.prReps >= 1 && data.prReps <= 500)) &&
+             (!('trophiesAwarded' in data) || (data.trophiesAwarded is int && data.trophiesAwarded >= 0 && data.trophiesAwarded <= 10)) &&
+             (!('splitTitle' in data) || (data.splitTitle is string && data.splitTitle.size() <= 120)) &&
+             (!('splitExercises' in data) || (data.splitExercises is list && data.splitExercises.size() <= 15)) &&
+             data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 10000000 &&
+             data.commentsCount is int && data.commentsCount >= 0 && data.commentsCount <= 10000000 &&
+             (!('sharesCount' in data) || (data.sharesCount is int && data.sharesCount >= 0 && data.sharesCount <= 10000000)) &&
+             data.likedByUids is list && data.likedByUids.size() <= 200 && (data.likedByUids.size() == 0 || data.likedByUids[0] is string) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidArenaComment(data, postId) {
+      return data.postId is string && data.postId == postId &&
+             data.authorId is string && data.authorId == request.auth.uid &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 400 &&
+             data.visibility == 'PUBLIC' &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidChatChannel(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.channelType in ['COMMUNITY', 'DM'] &&
+             data.publicChannel is bool &&
+             data.memberUids is list && data.memberUids.size() <= 50 && (data.memberUids.size() == 0 || data.memberUids[0] is string) &&
+             data.lastMessage is string && data.lastMessage.size() <= 400 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data, channelId) {
+      return data.channelId is string && data.channelId == channelId &&
+             data.senderId is string && data.senderId == request.auth.uid &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 600 &&
+             data.publicChannel is bool &&
+             data.memberUids is list && data.memberUids.size() <= 50 && (data.memberUids.size() == 0 || data.memberUids[0] is string) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- PRIVATE USER PROFILE & SUBCOLLECTIONS (OWNER ONLY) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'goalPhase', 'dailyCalories', 'onboardingCompleted', 'publicProfile', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'handle', 'bannerUri', 'avatarUri', 'email', 'phone', 'bio',
+                         'dobDay', 'dobMonth', 'dobYear', 'gender',
+                         'weightKg', 'heightCm', 'weightUnit', 'heightUnit', 'unitSystem', 'activityLevel',
+                         'allergies', 'goalPhase', 'dailyCalories', 'proteinTargetG', 'carbsTargetG', 'fatsTargetG',
+                         'onboardingCompleted', 'publicProfile', 'hideWeightStats', 'darkMode', 'twoFactorEnabled', 'pinnedBadges',
+                         'streakDays', 'restDaysOfWeek', 'holidayModeEnabled', 'holidayUntilMs', 'streakFreezeUntilMs',
+                         'monthlyTrophies', 'lifetimeTrophies', 'trophyMonthKey',
+                         'totalLiftUpgradeKg', 'bestUpgradeExercise', 'bestUpgradeDeltaKg', 'bestUpgradePercent', 'exerciseUpgrades',
+                         'wearableSource', 'dailySteps', 'sleepMinutes', 'waterLiters', 'loggedDrinks', 'supplementsChecked', 'customSupplements',
+                         'mealReminders', 'preWorkoutReminders', 'hydrationReminders', 'trainingStartReminders',
+                         'timerAlerts', 'socialAlerts', 'prAlerts', 'weeklyDigestEmail', 'monthlyRecapEmail',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'handle', 'bannerUri', 'avatarUri', 'email', 'phone', 'bio',
+                         'dobDay', 'dobMonth', 'dobYear', 'gender',
+                         'weightKg', 'heightCm', 'weightUnit', 'heightUnit', 'unitSystem', 'activityLevel',
+                         'allergies', 'goalPhase', 'dailyCalories', 'proteinTargetG', 'carbsTargetG', 'fatsTargetG',
+                         'onboardingCompleted', 'publicProfile', 'hideWeightStats', 'darkMode', 'twoFactorEnabled', 'pinnedBadges',
+                         'streakDays', 'restDaysOfWeek', 'holidayModeEnabled', 'holidayUntilMs', 'streakFreezeUntilMs',
+                         'monthlyTrophies', 'lifetimeTrophies', 'trophyMonthKey',
+                         'totalLiftUpgradeKg', 'bestUpgradeExercise', 'bestUpgradeDeltaKg', 'bestUpgradePercent', 'exerciseUpgrades',
+                         'wearableSource', 'dailySteps', 'sleepMinutes', 'waterLiters', 'loggedDrinks', 'supplementsChecked', 'customSupplements',
+                         'mealReminders', 'preWorkoutReminders', 'hydrationReminders', 'trainingStartReminders',
+                         'timerAlerts', 'socialAlerts', 'prAlerts', 'weeklyDigestEmail', 'monthlyRecapEmail',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /workoutPlans/{planId} {
+        allow get: if isOwner(userId) && isValidId(planId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(planId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'splitType', 'daysPerWeek', 'exercises', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'splitType', 'daysPerWeek', 'focusDay', 'exercises', 'sourceAuthorName', 'active', 'createdAt', 'updatedAt']) &&
+                         isValidWorkoutPlan(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(planId) &&
+                         isValidWorkoutPlan(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'splitType', 'daysPerWeek', 'focusDay', 'exercises', 'active', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(planId);
+      }
+
+      match /workoutLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().keys().hasAll(['userId', 'exerciseName', 'weightKg', 'reps', 'prType', 'trophiesAwarded', 'monthKey', 'completed', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'exerciseName', 'weightKg', 'reps', 'setNumber', 'totalSets', 'prType', 'trophiesAwarded', 'monthKey', 'completed', 'createdAt']) &&
+                         isValidWorkoutLog(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      match /meals/{mealId} {
+        allow get: if isOwner(userId) && isValidId(mealId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(mealId) &&
+                         incoming().keys().hasAll(['userId', 'mealSlot', 'title', 'calories', 'proteinG', 'carbsG', 'fatsG', 'eaten', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'mealSlot', 'title', 'description', 'calories', 'proteinG', 'carbsG', 'fatsG', 'waterMl', 'isCustom', 'allergySafeTags', 'ingredients', 'eaten', 'createdAt', 'updatedAt']) &&
+                         isValidMealItem(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(mealId) &&
+                         isValidMealItem(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'calories', 'proteinG', 'carbsG', 'fatsG', 'waterMl', 'isCustom', 'allergySafeTags', 'ingredients', 'eaten', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(mealId);
+      }
+
+      match /progressEntries/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         incoming().keys().hasAll(['userId', 'dateLabel', 'weightKg', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'dateLabel', 'weightKg', 'photoUri', 'note', 'createdAt']) &&
+                         isValidProgressEntry(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+
+      match /following/{targetUid} {
+        allow get: if isOwner(userId) && isValidId(targetUid);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(targetUid) &&
+                         incoming().keys().hasAll(['userId', 'targetUid', 'targetName', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'targetUid', 'targetName', 'createdAt']) &&
+                         isValidFollowing(incoming(), userId, targetUid);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(targetUid);
+      }
+
+      match /trophyArchives/{archiveId} {
+        allow get: if isOwner(userId) && isValidId(archiveId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(archiveId) &&
+                         incoming().keys().hasAll(['userId', 'monthKey', 'monthLabel', 'trophies', 'finalRank', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'monthKey', 'monthLabel', 'trophies', 'finalRank', 'createdAt']) &&
+                         isValidTrophyArchive(incoming(), userId);
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    // --- PUBLIC ATHLETE PROFILES (PII-FREE LEADERBOARD & DISCOVERY) ---
+    match /athleteProfiles/{profileId} {
+      allow get: if isSignedIn() && isValidId(profileId) && (profileId == request.auth.uid || existing().publicProfile == true);
+      allow list: if isSignedIn() && existing().publicProfile == true;
+
+      allow create: if isOwner(profileId) &&
+                       isValidId(profileId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'goalPhase', 'publicProfile', 'monthlyTrophies', 'lifetimeTrophies', 'trophyMonthKey', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'handle', 'bannerUri', 'avatarUri', 'bio', 'goalPhase', 'publicProfile', 'hideWeightStats',
+                         'monthlyTrophies', 'lifetimeTrophies', 'trophyMonthKey',
+                         'totalLiftUpgradeKg', 'bestUpgradeExercise', 'bestUpgradeDeltaKg', 'bestUpgradePercent', 'exerciseUpgrades',
+                         'streakDays', 'pinnedBadges', 'followersCount', 'followingCount', 'totalLikesCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidAthleteProfile(incoming(), profileId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(profileId) &&
+                       isValidAthleteProfile(incoming(), profileId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Owner updates their own public athlete card
+                         (isOwner(profileId) && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'handle', 'bannerUri', 'avatarUri', 'bio', 'goalPhase', 'publicProfile', 'hideWeightStats',
+                           'monthlyTrophies', 'lifetimeTrophies', 'trophyMonthKey',
+                           'totalLiftUpgradeKg', 'bestUpgradeExercise', 'bestUpgradeDeltaKg', 'bestUpgradePercent', 'exerciseUpgrades',
+                           'streakDays', 'pinnedBadges', 'followingCount', 'totalLikesCount', 'updatedAt'
+                         ])) ||
+                         // Action 2: Another athlete increments/decrements followersCount when following/unfollowing
+                         (existing().publicProfile == true &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'updatedAt']))
+                       );
+
+      allow delete: if isOwner(profileId) && isValidId(profileId);
+    }
+
+    // --- IRON ARENA SOCIAL FEED ---
+    match /arenaPosts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) && existing().visibility == 'PUBLIC';
+      allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
+
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().keys().hasAll(['authorId', 'authorName', 'postType', 'title', 'body', 'visibility', 'likesCount', 'commentsCount', 'likedByUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'authorId', 'authorName', 'postType', 'title', 'body', 'visibility',
+                         'mediaUri', 'mediaType', 'exerciseName', 'liftDeltaKg',
+                         'prWeightKg', 'prReps', 'trophiesAwarded', 'splitTitle', 'splitExercises',
+                         'likesCount', 'commentsCount', 'sharesCount', 'likedByUids', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidArenaPost(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidArenaPost(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Author edits post copy
+                         (existing().authorId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'updatedAt'])) ||
+                         // Action 2: Signed-in athlete likes/unlikes, comments, or shares
+                         (existing().visibility == 'PUBLIC' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'likedByUids', 'commentsCount', 'sharesCount', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(postId) && existing().authorId == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(postId) && isValidId(commentId) && existing().visibility == 'PUBLIC';
+        allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
+        allow create: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         incoming().keys().hasAll(['postId', 'authorId', 'authorName', 'text', 'visibility', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorId', 'authorName', 'text', 'visibility', 'createdAt']) &&
+                         isValidArenaComment(incoming(), postId) &&
+                         exists(/databases/$(database)/documents/arenaPosts/$(postId));
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) && existing().authorId == request.auth.uid;
+      }
+    }
+
+    // --- IRON ARENA CHAT & DIRECT MESSAGES ---
+    match /chatChannels/{channelId} {
+      allow get: if isSignedIn() && isValidId(channelId) && (existing().publicChannel == true || request.auth.uid in existing().memberUids);
+      allow list: if isSignedIn() && (existing().publicChannel == true || request.auth.uid in existing().memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(channelId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       (incoming().publicChannel == true || request.auth.uid in incoming().memberUids) &&
+                       incoming().keys().hasAll(['name', 'channelType', 'publicChannel', 'memberUids', 'lastMessage', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'channelType', 'publicChannel', 'memberUids', 'lastMessage', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       isValidChatChannel(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(channelId) &&
+                       isValidChatChannel(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       (existing().publicChannel == true || request.auth.uid in existing().memberUids) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(channelId) && existing().createdBy == request.auth.uid;
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(channelId) && isValidId(messageId) && (existing().publicChannel == true || request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() && (existing().publicChannel == true || request.auth.uid in existing().memberUids);
+        allow create: if isSignedIn() &&
+                         isValidId(channelId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll(['channelId', 'senderId', 'senderName', 'text', 'publicChannel', 'memberUids', 'createdAt']) &&
+                         incoming().keys().hasOnly(['channelId', 'senderId', 'senderName', 'text', 'publicChannel', 'memberUids', 'createdAt']) &&
+                         isValidChatMessage(incoming(), channelId) &&
+                         (incoming().publicChannel == true || request.auth.uid in incoming().memberUids) &&
+                         exists(/databases/$(database)/documents/chatChannels/$(channelId));
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(channelId) && isValidId(messageId) && existing().senderId == request.auth.uid;
+      }
+    }
+  }
+}
