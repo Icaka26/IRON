@@ -1,5 +1,5 @@
 <div align="center">
-
+  <img src="assets/banner.png" alt="IRON — Forge Your Body. Fuel Your Potential." width="100%" />
   <h1>IRON</h1>
   <p><strong>FORGE YOUR BODY. FUEL YOUR POTENTIAL.</strong></p>
   <p>Strength Training • Muscle Analytics • Macro Nutrition</p>
